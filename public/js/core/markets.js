@@ -610,3 +610,16 @@ export function addMissingGroupRules(events, rules = [], teams = []) {
   }
   return { rules: next, added };
 }
+
+/**
+ * Убирает из списка маркеты, чья группа в чёрном списке (ключи групп из groupOf).
+ * Возвращает { kept, skipped }. Исходный массив не меняется.
+ */
+export function filterBlacklistedGroups(items, blacklist = [], rules = []) {
+  const black = new Set(blacklist);
+  const kept = items.filter((it) => {
+    const key = groupOf(it.name, rules);
+    return !(key !== null && black.has(key));
+  });
+  return { kept, skipped: items.length - kept.length };
+}

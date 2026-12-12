@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapPandaScoreMatches, todayTomorrowWindow, buildUpcomingUrl } from '../server/odds-service.js';
+import { mapPandaScoreMatches, todayTomorrowWindow, buildUpcomingUrl, buildPastUrl } from '../server/odds-service.js';
 
 // Фикстура по схеме PandaScore (/dota2/matches). Живой ответ с токеном не проверялся.
 const RAW = [
@@ -94,4 +94,34 @@ test('buildUpcomingUrl: запрос ограничен окном сегодн�
   const [from, to] = u.searchParams.get('range[scheduled_at]').split(',');
   assert.equal(from, todayTomorrowWindow(now).from);
   assert.equal(to, todayTomorrowWindow(now).to);
+});
+
+test('buildPastUrl: прошедшие матчи за сегодня (от начала дня до сейчас), новые сверху', () => {
+  const now = new Date(2026, 11, 12, 15, 30, 0);
+  const url = new URL(buildPastUrl(now));
+  assert.equal(url.pathname.endsWith('/dota2/matches/past'), true);
+  assert.equal(url.searchParams.get('sort'), '-scheduled_at');
+  const [from, to] = url.searchParams.get('range[scheduled_at]').split(',');
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  assert.equal(from, start.toISOString());
+  assert.equal(to, now.toISOString());
+});
+
+test('mapPandaScoreMatches: завершённый матч — статус finished и счёт в порядке команд', () => {
+  const raw = [{
+    id: 301,
+    status: 'finished',
+    scheduled_at: '2026-12-12T08:00:00Z',
+    league: { name: 'DreamLeague' },
+    serie: { full_name: 'Season 30' },
+    tournament: { name: 'Групповой этап' },
+    number_of_games: 3,
+    opponents: [{ opponent: { id: 11, name: 'Team A' } }, { opponent: { id: 22, name: 'Team B' } }],
+    results: [{ team_id: 22, score: 1 }, { team_id: 11, score: 2 }],
+  }];
+  const [m] = mapPandaScoreMatches(raw);
+  assert.equal(m.status, 'finished');
+  assert.equal(m.score, '2:1');
+  assert.equal(m.team1, 'Team A');
 });

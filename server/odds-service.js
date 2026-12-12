@@ -22,6 +22,7 @@ const TOURNAMENT = 'DreamLeague Season 30';
 
 // Демо-расписание: команды Tier-1, названия условные для демонстрации интерфейса.
 const DEMO_MATCHES = [
+  { id: 'dl30-00', team1: 'BB Team', team2: 'Team Spirit', stage: 'Групповой этап', format: 'Bo3', status: 'finished', minutesFromNow: -150, score: '2:1' },
   { id: 'dl30-01', team1: 'Team Spirit', team2: 'Team Falcons', stage: 'Групповой этап', format: 'Bo3', status: 'live', minutesFromNow: 0 },
   { id: 'dl30-02', team1: 'BB Team', team2: 'Liquid', stage: 'Групповой этап', format: 'Bo3', status: 'upcoming', minutesFromNow: 45 },
   { id: 'dl30-03', team1: 'Tundra', team2: 'Gaimin Gladiators', stage: 'Верхняя сетка', format: 'Bo3', status: 'upcoming', minutesFromNow: 120 },
@@ -110,6 +111,7 @@ function demoMatchList() {
     stage: m.stage,
     format: m.format,
     status: m.status,
+    score: m.score ?? null,
     startsAt: new Date(now + m.minutesFromNow * 60_000).toISOString(),
   }));
 }
@@ -148,6 +150,16 @@ const MATCH_TTL_MS = 60_000;
 
 const PANDASCORE_BASE = 'https://api.pandascore.co';
 
+/** Счёт «a:b» в порядке команд матча. Только для завершённых матчей с результатом, иначе null. */
+function scoreOf(m) {
+  if (m?.status !== 'finished' || !Array.isArray(m.results)) return null;
+  const a = m.opponents?.[0]?.opponent?.id;
+  const b = m.opponents?.[1]?.opponent?.id;
+  const sa = m.results.find((r) => r.team_id === a)?.score;
+  const sb = m.results.find((r) => r.team_id === b)?.score;
+  return Number.isFinite(sa) && Number.isFinite(sb) ? `${sa}:${sb}` : null;
+}
+
 /**
  * Преобразует ответ PandaScore (/dota2/matches/running|upcoming) в наш формат.
  * Оставляем матчи DreamLeague; если есть Season 30 — только их. Матчи без двух команд (TBD) отбрасываем.
@@ -170,7 +182,8 @@ export function mapPandaScoreMatches(raw) {
       team2: m.opponents?.[1]?.opponent?.name ?? '',
       stage: m.tournament?.name || m.serie?.full_name || '',
       format: m.number_of_games ? `Bo${m.number_of_games}` : '',
-      status: m.status === 'running' ? 'live' : 'upcoming',
+      status: m.status === 'running' ? 'live' : m.status === 'finished' ? 'finished' : 'upcoming',
+      score: scoreOf(m),
       startsAt: m.scheduled_at ?? m.begin_at ?? null,
     }))
     .filter((m) => m.team1 && m.team2);
@@ -199,21 +212,32 @@ export function buildUpcomingUrl(now = new Date()) {
   return url.toString();
 }
 
+/** URL прошедших матчей Dota 2 за сегодня (от начала дня до сейчас), новые сверху. */
+export function buildPastUrl(now = new Date()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const url = new URL(`${PANDASCORE_BASE}/dota2/matches/past`);
+  url.searchParams.set('per_page', '100');
+  url.searchParams.set('sort', '-scheduled_at');
+  url.searchParams.set('range[scheduled_at]', `${start.toISOString()},${now.toISOString()}`);
+  return url.toString();
+}
+
 /** Запрос running + upcoming матчей Dota 2 у PandaScore. Токен только в заголовке, в ошибки не попадает. */
 async function fetchPandaScoreMatches(token) {
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
-  const urls = [
-    `${PANDASCORE_BASE}/dota2/matches/running?per_page=100`,
-    buildUpcomingUrl(),
-  ];
-  const parts = await Promise.all(
-    urls.map(async (u) => {
-      const res = await fetch(u, { headers, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
-      if (!res.ok) throw new Error(`PandaScore: HTTP ${res.status}`);
-      return res.json();
-    }),
-  );
-  return parts.flat();
+  const get = async (u) => {
+    const res = await fetch(u, { headers, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`PandaScore: HTTP ${res.status}`);
+    return res.json();
+  };
+  const [running, upcoming] = await Promise.all([
+    get(`${PANDASCORE_BASE}/dota2/matches/running?per_page=100`),
+    get(buildUpcomingUrl()),
+  ]);
+  // Прошедшие матчи необязательны: если их не отдали, список предстоящих всё равно работает.
+  const past = await get(buildPastUrl()).catch(() => []);
+  return [running, upcoming, past].flat();
 }
 
 /** Срок жизни сохранённого на диске списка матчей (мин). Перезагрузка страницы его не обновляет. */

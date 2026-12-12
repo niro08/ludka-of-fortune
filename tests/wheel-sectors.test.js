@@ -7,6 +7,7 @@ import {
   groupChance,
   sanitizeRules,
   removeGroupOf,
+  filterBlacklistedGroups,
   suggestGroupPrefix,
   addMissingGroupRules,
   AUTO_GROUP_CHANCE,
@@ -205,4 +206,19 @@ test('removeGroupOf: строки списка без id — группа ухо
   assert.deepEqual(removeGroupOf(rows, drawn, rules).map((r) => r.name), ['Исход П1 (Карта 1)', 'Гонка убийств 1W 15']);
   // без группы: удаляется только выпавший маркет, остальные строки не трогаем
   assert.deepEqual(removeGroupOf(rows, { name: 'Гонка убийств 1W 15' }, []).map((r) => r.name).length, 3);
+});
+
+test('filterBlacklistedGroups: маркеты из групп чёрного списка пропускаются, остальные остаются', () => {
+  const rules = [{ prefix: 'Продолжительность карты', chance: 67 }];
+  const items = [
+    { name: 'Продолжительность карты Меньше 46' },
+    { name: 'Продолжительность карты Меньше 48' },
+    { name: 'Исход П1 (Карта 1)' },
+  ];
+  const key = groupOf(items[0].name, rules);
+  const res = filterBlacklistedGroups(items, [key], rules);
+  assert.deepEqual(res.kept.map((x) => x.name), ['Исход П1 (Карта 1)']);
+  assert.equal(res.skipped, 2);
+  // пустой чёрный список ничего не меняет
+  assert.equal(filterBlacklistedGroups(items, [], rules).kept.length, 3);
 });

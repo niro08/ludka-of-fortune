@@ -13,6 +13,8 @@ import {
   filterEventsByTeam,
   removeGroupOf,
   addMissingGroupRules,
+  groupOf,
+  filterBlacklistedGroups,
   applyOddsList,
   buildManualPool,
   parseOddsList,
@@ -192,6 +194,14 @@ async function loadMatches({ forceMock = false, refresh = false } = {}) {
   }
 }
 
+/** Порядок в списке: LIVE, затем предстоящие по времени, затем завершённые (последние сверху). */
+function sortedMatches() {
+  const rank = (m) => (m.status === 'live' ? 0 : m.status === 'finished' ? 2 : 1);
+  const time = (m) => Date.parse(m.startsAt) || 0;
+  return [...state.matches].sort((a, b) => rank(a) - rank(b)
+    || (rank(a) === 2 ? time(b) - time(a) : time(a) - time(b)));
+}
+
 function renderMatches() {
   const list = $('#match-list');
   list.innerHTML = '';
@@ -199,22 +209,25 @@ function renderMatches() {
     list.append(h('p', { class: 'muted', text: t('lobby.empty') }));
     return;
   }
-  for (const m of state.matches) {
+  for (const m of sortedMatches()) {
+    const done = m.status === 'finished';
     const when = m.startsAt
       ? new Date(m.startsAt).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
       : '';
     const badge = m.status === 'live'
       ? h('span', { class: 'badge badge--live', text: 'LIVE' })
-      : h('span', { class: 'badge badge--soon', text: t('match.soon') });
+      : done
+        ? h('span', { class: 'badge badge--done', text: t('match.finished') })
+        : h('span', { class: 'badge badge--soon', text: t('match.soon') });
 
-    const card = h('button', { class: 'match-card', type: 'button', 'data-id': m.id }, [
+    const card = h('button', { class: `match-card${done ? ' match-card--done' : ''}`, type: 'button', 'data-id': m.id }, [
       h('div', { class: 'match-card__meta' }, [h('span', { text: `${m.stage ?? ''} · ${m.format ?? ''}` }), badge]),
       h('div', { class: 'match-card__teams' }, [
         h('div', { text: m.team1 }),
         h('span', { class: 'match-card__vs', text: 'VS' }),
         h('div', { text: m.team2 }),
       ]),
-      h('div', { class: 'match-card__when', text: when }),
+      h('div', { class: 'match-card__when', text: m.score ? `${when} · ${m.score}` : when }),
     ]);
     card.addEventListener('click', () => selectMatch(m));
     list.append(card);
@@ -232,6 +245,7 @@ function selectMatch(m) {
   $('#manual-panel').hidden = true;
   setStatus(t('map.pick'));
   go('map');
+  loadBets();
 }
 
 function resetFromMatch() {
@@ -345,6 +359,33 @@ function addGroupRule() {
   showRulesStatus(t('rules.saved'));
 }
 
+/** Чёрный список групп текущего матча и карты: группы, удалённые на билете, при импорте игнорируются. */
+const blacklistKey = () => `lof-blacklist:${state.match?.id}:${state.map}`;
+
+function loadBlacklist() {
+  try {
+    const list = JSON.parse(localStorage.getItem(blacklistKey()) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function addToBlacklist(key) {
+  if (!state.match || !state.map) return;
+  const list = loadBlacklist();
+  if (list.includes(key)) return;
+  list.push(key);
+  localStorage.setItem(blacklistKey(), JSON.stringify(list));
+}
+
+/** Импорт строк: добавляет правила групп и отбрасывает маркеты из групп чёрного списка. */
+function importRows(rows) {
+  const added = addGroupRulesFor(rows);
+  const f = filterBlacklistedGroups(rows, loadBlacklist(), state.groupRules);
+  return { rows: f.kept, skipped: f.skipped, added };
+}
+
 /** Заменяет все секторы колеса №1 списком прямо на экране кручения. Частичных обновлений не делаем. */
 function updateWheelFromList() {
   const status = $('#event-paste-status');
@@ -358,11 +399,13 @@ function updateWheelFromList() {
   const badNote = bad.length ? ` ${t('parse.bad', { list: bad.map((b) => `«${b}»`).join(', ') })}` : '';
   if (!entries.length) return show(`${t('wheelList.empty')}${badNote}`);
 
-  const rows = entries.map((e) => ({ name: e.name, odds: e.odds }));
+  const imp = importRows(entries.map((e) => ({ name: e.name, odds: e.odds })));
+  const rows = imp.rows;
+  if (!rows.length) return show(`${t('wheelList.empty')}${badNote}`);
   const built = buildManualPool(rows, { map: state.map });
   if (built.errors.length) return show(`${t('wheelList.errors', { errors: built.errors.join('; ') })}${badNote}`);
 
-  const added = addGroupRulesFor(built.events);
+  const added = imp.added;
   const pool = pickWheelSectors(eligibleEvents(built.events), state.wheelSize, state.groupRules);
   if (pool.length < MIN_WHEEL_SECTORS) return show(t('pick.tooFew'));
 
@@ -378,7 +421,8 @@ function updateWheelFromList() {
   $('#btn-to-amount').hidden = true;
   updateWheelHint();
   const addedNote = added.length ? ` ${t('rules.autoAdded', { list: added.join(', ') })}` : '';
-  show(`${t('wheelList.done', { total: state.allEvents.length, n: state.pool.length })}${badNote}${addedNote}`);
+  const skipNote = imp.skipped ? ` ${t('blacklist.skipped', { n: imp.skipped })}` : '';
+  show(`${t('wheelList.done', { total: state.allEvents.length, n: state.pool.length })}${badNote}${addedNote}${skipNote}`);
 }
 
 /** Ключ сохранённого списка маркетов: отдельно для каждого матча и карты. */
@@ -556,11 +600,13 @@ function applyPasteList() {
   } else if (!entries.length) {
     status.textContent = t('manual.pasteNone', { list: badList });
   } else {
-    const res = applyOddsList(state.rows, entries);
+    const imp = importRows(entries);
+    const res = applyOddsList(state.rows, imp.rows);
     state.rows = res.rows;
     renderRows();
     status.textContent = t('manual.pasteDone', { updated: res.updated, added: res.added })
-      + (bad.length ? ` ${t('parse.bad', { list: badList })}` : '');
+      + (bad.length ? ` ${t('parse.bad', { list: badList })}` : '')
+      + (imp.skipped ? ` ${t('blacklist.skipped', { n: imp.skipped })}` : '');
   }
   status.hidden = false;
 }
@@ -573,12 +619,17 @@ function showManualErrors(errors) {
 
 function applyManual() {
   saveRowsFromDom();
+  const imp = importRows(state.rows);
+  if (imp.skipped) {
+    state.rows = imp.rows;
+    renderRows();
+  }
   const { events, errors } = buildManualPool(state.rows, { map: state.map });
   if (errors.length) {
     showManualErrors(errors);
     return;
   }
-  const added = addGroupRulesFor(events);
+  const added = imp.added;
   const pool = pickWheelSectors(eligibleEvents(events), state.wheelSize, state.groupRules);
   if (pool.length < MIN_WHEEL_SECTORS) {
     showManualErrors([t('pick.tooFew')]);
@@ -592,7 +643,8 @@ function applyManual() {
   state.event = null;
   state.oddsSource = 'manual';
   setStatus(t('manual.loaded', { pool: state.pool.length, total: events.length })
-    + (added.length ? ` ${t('rules.autoAdded', { list: added.join(', ') })}` : ''));
+    + (added.length ? ` ${t('rules.autoAdded', { list: added.join(', ') })}` : '')
+    + (imp.skipped ? ` ${t('blacklist.skipped', { n: imp.skipped })}` : ''));
   setBanner('demo', t('manual.banner'));
   enterEvent();
 }
@@ -867,6 +919,8 @@ function onWheelSizeChange() {
 function replaceDrawnEvent(ev) {
   if (!wheelEvent || !ev) return;
   // Выпавший маркет со всей группой удаляем из загруженного списка, чтобы они не вернулись при пересборке колеса.
+  const drawnKey = groupOf(ev.name, state.groupRules);
+  if (drawnKey !== null) addToBlacklist(drawnKey);
   state.allEvents = removeGroupOf(state.allEvents, ev, state.groupRules);
   // Тот же список виден на экране карты и сохраняется: группу убираем и оттуда, иначе она вернётся.
   const rowsBefore = state.rows.length;
@@ -964,6 +1018,7 @@ async function loadBets() {
   try {
     const { bets } = await api('/api/bets');
     renderBets(bets);
+    renderMatchStats(bets);
   } catch (err) {
     list.innerHTML = '';
     list.append(h('li', { class: 'muted', text: t('bets.loadErr', { message: err.message }) }));
@@ -979,19 +1034,14 @@ function betBalance(bets) {
   }, 0);
 }
 
-function renderBets(bets) {
-  const list = $('#bets-list');
-  list.innerHTML = '';
-  if (!bets.length) {
-    $('#bets-summary').textContent = t('bets.empty');
-    return;
-  }
+/** Сводка по набору ставок: количество, сумма, выигрыш, итоги и баланс. Одинакова для истории и матча. */
+function betsSummaryText(bets) {
   const count = (s) => bets.filter((b) => (b.status ?? 'pending') === s).length;
   const staked = bets.reduce((s, b) => s + b.amount, 0);
   const possible = bets.reduce((s, b) => s + b.win, 0);
   const balance = betBalance(bets);
   const sign = balance > 0 ? '+' : '';
-  $('#bets-summary').textContent = t('bets.summary', {
+  return t('bets.summary', {
     n: bets.length,
     staked: fmtInt.format(staked),
     possible: fmtMoney.format(possible),
@@ -1000,6 +1050,29 @@ function renderBets(bets) {
     pending: count('pending'),
     balance: `${sign}${fmtMoney.format(balance)}`,
   });
+}
+
+
+/** Статистика по выбранному матчу под заголовком матча. */
+function renderMatchStats(bets) {
+  const el = $('#match-stats');
+  if (!state.match) {
+    el.hidden = true;
+    return;
+  }
+  const mine = bets.filter((b) => b.matchId === state.match.id);
+  el.hidden = false;
+  el.textContent = mine.length ? `${t('match.statsTitle')} ${betsSummaryText(mine)}` : t('match.noBets');
+}
+
+function renderBets(bets) {
+  const list = $('#bets-list');
+  list.innerHTML = '';
+  if (!bets.length) {
+    $('#bets-summary').textContent = t('bets.empty');
+    return;
+  }
+  $('#bets-summary').textContent = betsSummaryText(bets);
 
   for (const b of bets) {
     const status = b.status ?? 'pending';
