@@ -558,7 +558,11 @@ export function filterEventsByTeam(events, { team, other, side }) {
  */
 export function removeGroupOf(events, drawn, rules = []) {
   const key = groupOf(drawn.name, rules);
-  return events.filter((e) => (key === null ? e.id !== drawn.id : groupOf(e.name, rules) !== key));
+  // Без группы убираем сам маркет: по id, а для строк списка без id — по названию.
+  const sameMarket = (e) => (drawn.id != null && e.id != null
+    ? e.id === drawn.id
+    : normName(e.name) === normName(drawn.name));
+  return events.filter((e) => (key === null ? !sameMarket(e) : groupOf(e.name, rules) !== key));
 }
 
 // ---------- Автоматические правила групп ----------

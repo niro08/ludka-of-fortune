@@ -868,6 +868,13 @@ function replaceDrawnEvent(ev) {
   if (!wheelEvent || !ev) return;
   // Выпавший маркет со всей группой удаляем из загруженного списка, чтобы они не вернулись при пересборке колеса.
   state.allEvents = removeGroupOf(state.allEvents, ev, state.groupRules);
+  // Тот же список виден на экране карты и сохраняется: группу убираем и оттуда, иначе она вернётся.
+  const rowsBefore = state.rows.length;
+  state.rows = removeGroupOf(state.rows, ev, state.groupRules);
+  if (state.rows.length !== rowsBefore) {
+    saveDraft();
+    renderRows();
+  }
   const { wheel, added, removed } = replaceDrawn(state.pool, eligibleEvents(state.allEvents), ev.id, state.groupRules);
   if (!added.length && !removed) return;
   state.pool = wheel;

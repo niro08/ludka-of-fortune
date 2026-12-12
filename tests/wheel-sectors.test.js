@@ -192,3 +192,17 @@ test('addMissingGroupRules: добавляет недостающие групп
   assert.equal(rules.find((r) => r.prefix === 'Продолжительность карты').chance, 67);
   assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты');
 });
+
+test('removeGroupOf: строки списка без id — группа уходит целиком, без группы только сам маркет', () => {
+  const rows = [
+    { name: 'Продолжительность карты Меньше 46', odds: '1.9' },
+    { name: 'Продолжительность карты Меньше 48', odds: '1.95' },
+    { name: 'Исход П1 (Карта 1)', odds: '2.0' },
+    { name: 'Гонка убийств 1W 15', odds: '2.4' },
+  ];
+  const rules = [{ prefix: 'Продолжительность карты', chance: 67 }];
+  const drawn = { name: 'Продолжительность карты Меньше 48' };
+  assert.deepEqual(removeGroupOf(rows, drawn, rules).map((r) => r.name), ['Исход П1 (Карта 1)', 'Гонка убийств 1W 15']);
+  // без группы: удаляется только выпавший маркет, остальные строки не трогаем
+  assert.deepEqual(removeGroupOf(rows, { name: 'Гонка убийств 1W 15' }, []).map((r) => r.name).length, 3);
+});
