@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ludka of Fortune · DreamLeague Season 30</title>
+  <meta name="description" content="Колесо фортуны для ставок на Dota 2: DreamLeague Season 30. Демо-режим, без реальных денег.">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/casino.css">
+</head>
+<body>
+  <div class="velvet" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="marquee" aria-hidden="true"><span></span></div>
+    <div class="topbar__inner">
+      <div>
+        <h1 class="title"><a id="home-link" href="#" data-i18n-title="home.title" title="В главное меню">Ludka of Fortune</a></h1>
+        <p class="subtitle">DreamLeague Season 30 · Dota 2</p>
+      </div>
+      <div class="topbar__actions">
+        <button id="sound-toggle" class="btn btn--ghost" type="button" aria-pressed="false" data-i18n="sound.on">Звук: вкл</button>
+        <button id="lang-toggle" class="btn btn--ghost" type="button" data-i18n="lang.button" data-i18n-aria="lang.label">Язык: Русский</button>
+      </div>
+    </div>
+    <ol id="stepper" class="stepper" data-i18n-aria="stepper.aria" aria-label="Шаги">
+      <li data-stage="lobby"><span>1</span><em data-i18n="step.lobby">Матч</em></li>
+      <li data-stage="map"><span>2</span><em data-i18n="step.map">Карта</em></li>
+      <li data-stage="event"><span>3</span><em data-i18n="step.event">Событие</em></li>
+      <li data-stage="amount"><span>4</span><em data-i18n="step.amount">Сумма</em></li>
+      <li data-stage="ticket"><span>5</span><em data-i18n="step.ticket">Билет</em></li>
+    </ol>
+  </header>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <main class="main">
+    <!-- Шаг 1: выбор матча -->
+    <section id="stage-lobby" class="stage" aria-labelledby="h-lobby">
+      <h2 id="h-lobby" class="section-title" data-i18n="lobby.title">На каком событии будем грабить бука?</h2>
+      <div id="match-list" class="match-grid" aria-live="polite">
+        <p class="muted" data-i18n="lobby.loading">Загрузка матчей…</p>
+      </div>
+      <div class="row row--center row--wrap">
+        <button id="btn-refresh-matches" class="btn btn--ghost" type="button" data-i18n="lobby.refresh">Обновить список матчей</button>
+        <span id="matches-meta" class="muted"></span>
+      </div>
+    </section>
+
+    <!-- Шаг 2: карта и линия -->
+    <section id="stage-map" class="stage" hidden aria-labelledby="h-map">
+      <div id="match-head" class="match-head"></div>
+      <h2 id="h-map" class="section-title" data-i18n="map.title">Выберите карту</h2>
+      <div class="map-buttons" role="group" data-i18n-aria="map.aria" aria-label="Карта">
+        <button class="btn btn--map" type="button" data-map="1">Map 1</button>
+        <button class="btn btn--map" type="button" data-map="2">Map 2</button>
+        <button class="btn btn--map" type="button" data-map="3">Map 3</button>
+      </div>
+      <div class="row row--center">
+        <button id="btn-back-lobby" class="btn btn--ghost" type="button" data-i18n="map.back">← К матчам</button>
+      </div>
+      <p id="odds-status" class="status" aria-live="polite"></p>
+
+      <!-- Ручной ввод: пары «событие — коэффициент» -->
+      <section id="manual-panel" class="manual" hidden aria-labelledby="manual-title">
+        <div class="manual__head">
+          <h3 id="manual-title" class="manual__title"><span data-i18n="manual.title">Коэффициенты · Карта</span> <span id="manual-map-label"></span></h3>
+          <span id="manual-count" class="manual__count" aria-live="polite"></span>
+        </div>
+        <p id="manual-hint" class="muted manual__hint">Названия можно править. Строки без коэффициента пропускаются. Нужно от 2 до 300 заполненных событий.</p>
+        <ol id="manual-rows" class="manual__rows"></ol>
+        <div class="row row--center row--wrap">
+          <button id="manual-add" class="btn btn--ghost" type="button" data-i18n="manual.add">+ Добавить событие</button>
+          <button id="manual-apply" class="btn btn--gold" type="button" data-i18n="manual.apply">Собрать колесо №1 →</button>
+        </div>
+        <p id="manual-errors" class="status status--error" role="alert" hidden></p>
+        <details class="manual__paste">
+          <summary data-i18n="manual.paste">Вставить списком</summary>
+          <p class="muted manual__hint" data-i18n="manual.pasteHint">По одной строке на событие: «название — коэффициент». Совпавшие названия обновятся, новые добавятся.</p>
+          <textarea id="manual-paste" class="manual__area" rows="6" spellcheck="false" placeholder="П1 (Карта 1) — 1.55"></textarea>
+          <div class="row row--center">
+            <button id="manual-paste-apply" class="btn btn--ghost" type="button" data-i18n="manual.pasteApply">Применить список</button>
+          </div>
+          <p id="manual-paste-status" class="status" hidden></p>
+        </details>
+        <details class="manual__paste group-rules">
+          <summary data-i18n="rules.summary">Вероятности групп маркетов</summary>
+          <p class="muted manual__hint" data-i18n="rules.hint">Группа — все маркеты, название которых начинается с указанного текста. Вероятность — шанс, что группа попадёт в колесо при сборке и при замене выпавшего маркета. Правила общие для всех матчей и карт.</p>
+          <p id="rules-empty" class="muted" data-i18n="rules.empty">Правил пока нет: все маркеты попадают в колесо с вероятностью 100%.</p>
+          <ul id="rules-list" class="rules__list"></ul>
+          <div class="row row--center row--wrap rules__form">
+            <input id="rule-prefix" type="text" maxlength="80" spellcheck="false" data-i18n-aria="rules.prefix" data-i18n-placeholder="rules.placeholder" aria-label="Начало названия группы" placeholder="Тотал убийств команды на карте">
+            <input id="rule-chance" type="number" inputmode="numeric" min="0" max="100" step="1" value="50" data-i18n-aria="rules.chance" aria-label="Вероятность, %">
+            <button id="rule-add" class="btn btn--ghost" type="button" data-i18n="rules.add">Добавить правило</button>
+          </div>
+          <p id="rules-status" class="status" role="alert" hidden></p>
+        </details>
+      </section>
+    </section>
+
+    <!-- Шаг 3: колесо событий -->
+    <section id="stage-event" class="stage" hidden aria-labelledby="h-event">
+      <h2 id="h-event" class="section-title" data-i18n="event.title">Колесо №1 · Событие ставки</h2>
+      <p class="muted" data-i18n="event.hint">Крутите, чтобы выбрать рынок и коэффициент.</p>
+      <div id="wheel1" class="wheel-wrap"></div>
+      <div id="event-result" class="result-card" hidden></div>
+      <div class="row row--center">
+        <button id="btn-to-amount" class="btn btn--gold" type="button" data-i18n="event.next" hidden>Далее: колесо суммы →</button>
+      </div>
+      <div class="row row--center wheel-size">
+        <label class="wheel-size__field">
+          <span data-i18n="size.label">Секторов на колесе</span>
+          <input id="wheel-size" type="number" inputmode="numeric" min="2" max="300" step="1" value="14">
+        </label>
+        <span id="wheel-size-hint" class="muted"></span>
+      </div>
+      <div id="team-filter" class="row row--center row--wrap team-filter">
+        <span class="team-filter__label" data-i18n="filter.label">Фильтр по команде</span>
+        <div class="seg" role="radiogroup" data-i18n-aria="filter.aria" aria-label="Фильтр по команде">
+          <button class="seg__btn is-on" type="button" role="radio" aria-checked="true" data-filter="off" data-i18n="filter.off">Выкл</button>
+          <button class="seg__btn" type="button" role="radio" aria-checked="false" data-filter="k1">К1</button>
+          <button class="seg__btn" type="button" role="radio" aria-checked="false" data-filter="k2">К2</button>
+        </div>
+        <span id="team-filter-hint" class="muted"></span>
+      </div>
+      <details class="manual__paste wheel-list">
+        <summary data-i18n="list.summary">Обновить колесо списком</summary>
+        <p class="muted manual__hint" data-i18n="list.hint">По одной строке на событие: «название — коэффициент». Список полностью заменит все маркеты. Колесо перемешается заново.</p>
+        <textarea id="event-paste" class="manual__area" rows="5" spellcheck="false" placeholder="П1 (Карта 1) — 1.55"></textarea>
+        <div class="row row--center">
+          <button id="event-paste-apply" class="btn btn--ghost" type="button" data-i18n="list.apply">Обновить колесо</button>
+        </div>
+        <p id="event-paste-status" class="status" hidden></p>
+      </details>
+    </section>
+
+    <!-- Шаг 4: колесо суммы -->
+    <section id="stage-amount" class="stage" hidden aria-labelledby="h-amount">
+      <h2 id="h-amount" class="section-title" data-i18n="amount.title">Колесо №2 · Сумма ставки</h2>
+      <form id="amount-form" class="amount-form" novalidate>
+        <label class="field">
+          <span data-i18n="amount.min">Сумма ОТ</span>
+          <input id="amount-min" type="number" inputmode="numeric" min="1" step="1" value="100" required>
+        </label>
+        <label class="field">
+          <span data-i18n="amount.max">Сумма ДО</span>
+          <input id="amount-max" type="number" inputmode="numeric" min="2" step="1" value="5000" required>
+        </label>
+        <button class="btn btn--gold" type="submit" data-i18n="amount.build">Сформировать сектора</button>
+      </form>
+      <p id="amount-error" class="status status--error" role="alert" hidden></p>
+      <div id="wheel2-wrap" class="wheel-wrap" hidden></div>
+      <div id="amount-result" class="result-card" hidden></div>
+      <div class="row row--center">
+        <button id="btn-to-ticket" class="btn btn--gold" type="button" data-i18n="amount.next" hidden>Далее: билет →</button>
+      </div>
+    </section>
+
+    <!-- Шаг 5: купон -->
+    <section id="stage-ticket" class="stage" hidden aria-labelledby="h-ticket">
+      <h2 id="h-ticket" class="visually-hidden" data-i18n="ticket.kicker">Золотой билет</h2>
+      <article id="ticket" class="ticket">
+        <div class="ticket__head">
+          <span class="ticket__kicker" data-i18n="ticket.kicker">Золотой билет</span>
+          <span id="ticket-serial" class="ticket__serial"></span>
+        </div>
+        <dl class="ticket__grid">
+          <div class="ticket__cell ticket__cell--wide">
+            <dt data-i18n="ticket.match">Матч и карта</dt>
+            <dd id="t-match"></dd>
+          </div>
+          <div class="ticket__cell ticket__cell--wide">
+            <dt data-i18n="ticket.event">Выбранное событие</dt>
+            <dd id="t-event"></dd>
+          </div>
+          <div class="ticket__cell">
+            <dt data-i18n="common.odds">Коэффициент</dt>
+            <dd id="t-odds" class="ticket__odds"></dd>
+          </div>
+          <div class="ticket__cell">
+            <dt data-i18n="ticket.source">Источник линии</dt>
+            <dd id="t-source"></dd>
+          </div>
+          <div class="ticket__cell">
+            <dt data-i18n="ticket.amount">Сумма ставки</dt>
+            <dd id="t-amount" class="ticket__amount"></dd>
+          </div>
+          <div class="ticket__cell ticket__cell--win">
+            <dt data-i18n="ticket.win">Потенциальный выигрыш</dt>
+            <dd id="t-win" class="ticket__win"></dd>
+            <dd class="ticket__formula" data-i18n="ticket.formula">Сумма × Кэф</dd>
+          </div>
+        </dl>
+        <p class="ticket__foot" data-i18n="ticket.foot">Демо-режим: условные единицы, реальных ставок не делается.</p>
+      </article>
+      <div class="row row--center row--wrap">
+        <button id="btn-reroll-amount" class="btn btn--gold" type="button" data-i18n="ticket.rerollAmount">Перекрутить сумму</button>
+        <button id="btn-reroll-event" class="btn btn--gold" type="button" data-i18n="ticket.rerollEvent">Перекрутить событие</button>
+        <button id="btn-new-match" class="btn btn--ghost" type="button" data-i18n="ticket.newMatch">Новый матч</button>
+      </div>
+    </section>
+  </main>
+
+  <section class="history-dock" aria-label="История ставок">
+    <details id="history" class="history">
+      <summary><span data-i18n="bets.title">История ставок</span> <span id="bets-summary" class="muted"></span></summary>
+      <ol id="bets-list" class="history__list"></ol>
+      <div class="row row--center">
+        <button id="bets-clear" class="btn btn--ghost" type="button" data-i18n="bets.clear">Очистить историю</button>
+      </div>
+    </details>
+  </section>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" crossorigin="anonymous"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mapPandaScoreMatches, todayTomorrowWindow, buildUpcomingUrl } from '../server/odds-service.js';
+
+// Фикстура по схеме PandaScore (/dota2/matches). Живой ответ с токеном не проверялся.
+const RAW = [
+  {
+    id: 101,
+    name: 'Team Spirit vs Team Falcons',
+    status: 'running',
+    scheduled_at: '2026-12-12T10:00:00Z',
+    begin_at: '2026-12-12T10:02:00Z',
+    number_of_games: 3,
+    league: { name: 'DreamLeague' },
+    serie: { full_name: 'Season 30', name: 'Season 30' },
+    tournament: { name: 'Group Stage' },
+    opponents: [{ opponent: { name: 'Team Spirit' } }, { opponent: { name: 'Team Falcons' } }],
+  },
+  {
+    id: 102,
+    name: 'Other vs Other',
+    status: 'not_started',
+    scheduled_at: '2026-12-12T12:00:00Z',
+    number_of_games: 3,
+    league: { name: 'ESL One' },
+    serie: { full_name: 'Season 1' },
+    tournament: { name: 'Main' },
+    opponents: [{ opponent: { name: 'A' } }, { opponent: { name: 'B' } }],
+  },
+  {
+    id: 103,
+    name: 'TBD vs TBD',
+    status: 'not_started',
+    scheduled_at: '2026-12-12T14:00:00Z',
+    number_of_games: 3,
+    league: { name: 'DreamLeague' },
+    serie: { full_name: 'Season 30' },
+    tournament: { name: 'Playoffs' },
+    opponents: [],
+  },
+  {
+    id: 104,
+    name: 'Liquid vs BB Team',
+    status: 'not_started',
+    scheduled_at: '2026-12-13T09:00:00Z',
+    number_of_games: 3,
+    league: { name: 'DreamLeague' },
+    serie: { full_name: 'Season 29' },
+    tournament: { name: 'Group' },
+    opponents: [{ opponent: { name: 'Liquid' } }, { opponent: { name: 'BB Team' } }],
+  },
+];
+
+test('mapPandaScoreMatches: оставляет DreamLeague Season 30 с двумя командами', () => {
+  const out = mapPandaScoreMatches(RAW);
+  assert.equal(out.length, 1);
+  const m = out[0];
+  assert.equal(m.id, 'ps-101');
+  assert.equal(m.team1, 'Team Spirit');
+  assert.equal(m.team2, 'Team Falcons');
+  assert.equal(m.format, 'Bo3');
+  assert.equal(m.status, 'live');
+  assert.equal(m.stage, 'Group Stage');
+  assert.equal(m.startsAt, '2026-12-12T10:00:00Z');
+});
+
+test('mapPandaScoreMatches: без Season 30 берём остальные DreamLeague с командами', () => {
+  // 103 — Season 30, но без команд (TBD): он не должен считаться за «есть Season 30»
+  const noS30 = RAW.filter((m) => m.id !== 101);
+  const out = mapPandaScoreMatches(noS30);
+  assert.deepEqual(out.map((m) => m.id), ['ps-104']);
+  assert.equal(out[0].status, 'upcoming');
+});
+
+test('mapPandaScoreMatches: мусор и пустой ответ не падают', () => {
+  assert.deepEqual(mapPandaScoreMatches(null), []);
+  assert.deepEqual(mapPandaScoreMatches({ error: 'x' }), []);
+  assert.deepEqual(mapPandaScoreMatches([{}]), []);
+});
+
+test('todayTomorrowWindow: от начала сегодня до конца завтра (локально), в UTC', () => {
+  const now = new Date(2026, 11, 12, 15, 30); // 12 декабря 2026, 15:30 локального времени
+  const { from, to } = todayTomorrowWindow(now);
+  assert.equal(from, new Date(2026, 11, 12, 0, 0, 0, 0).toISOString());
+  assert.equal(to, new Date(2026, 11, 13, 23, 59, 59, 999).toISOString());
+});
+
+test('buildUpcomingUrl: запрос ограничен окном сегодня + завтра и сортируется по времени', () => {
+  const now = new Date(2026, 11, 12, 15, 30);
+  const u = new URL(buildUpcomingUrl(now));
+  assert.equal(u.pathname, '/dota2/matches/upcoming');
+  assert.equal(u.searchParams.get('sort'), 'scheduled_at');
+  assert.equal(u.searchParams.get('per_page'), '100');
+  const [from, to] = u.searchParams.get('range[scheduled_at]').split(',');
+  assert.equal(from, todayTomorrowWindow(now).from);
+  assert.equal(to, todayTomorrowWindow(now).to);
+});

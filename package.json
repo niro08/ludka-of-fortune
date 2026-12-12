@@ -1,0 +1,15 @@
+{
+  "name": "ludka-of-fortune",
+  "version": "1.0.0",
+  "description": "Колесо Фортуны для ставок на Dota 2 (DreamLeague Season 30): двухэтапное казино-колесо, демо-линии без реальных денег.",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test tests/geometry.test.js tests/rng.test.js tests/markets.test.js tests/manual.test.js tests/pandascore.test.js tests/polymarket.test.js tests/pulled.test.js tests/store.test.js tests/wheel-sectors.test.js tests/i18n.test.js tests/market-names.test.js tests/team-filter.test.js"
+  }
+}

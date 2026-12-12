@@ -1,0 +1,9 @@
+# Секреты: токен PandaScore и другие переменные окружения
+.env
+.env.*
+
+# Зависимости и служебное
+node_modules/
+*.log
+.DS_Store
+data/
