@@ -46,13 +46,29 @@ async function injectInto(tabId) {
   }
 }
 
+/** Сообщает всем вкладкам, что история изменилась. Вкладки без виджета просто не отвечают. */
+async function broadcastBetsChanged() {
+  const tabs = await chrome.tabs.query({});
+  for (const tab of tabs) {
+    if (tab.id == null) continue;
+    chrome.tabs.sendMessage(tab.id, { type: 'bets-sync' }).catch(() => {});
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'bets-changed') {
+    broadcastBetsChanged();
+    return false;
+  }
   if (msg?.type === 'bets') {
     loadBets().then(sendResponse);
     return true; // ответ придёт асинхронно
   }
   if (msg?.type === 'setStatus') {
-    setStatus(msg.id, msg.status).then(sendResponse);
+    setStatus(msg.id, msg.status).then((r) => {
+      if (r.ok) broadcastBetsChanged();
+      sendResponse(r);
+    });
     return true;
   }
   return false;

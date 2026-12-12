@@ -1,7 +1,7 @@
 // Виджет «История ставок» на каждой странице. Стили в shadow DOM, чтобы не конфликтовать со страницей.
 // Данные и смена статусов идут через фоновый скрипт. Размер панели сохраняется в chrome.storage.local.
 (() => {
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const BASE_W = 380; // базовая ширина панели в px; масштаб считается от неё
   const MIN_W = 260;
   const MIN_H = 200;
@@ -271,6 +271,24 @@
     host.style.display = visible === false ? 'none' : '';
     if (visible === false) setOpen(false);
   };
+
+  // Мост: события страницы (приложение колеса) → фон; рассылка фона → события страницы.
+  window.addEventListener('lof:bets-changed', () => {
+    try {
+      chrome.runtime.sendMessage({ type: 'bets-changed' }).catch(() => {});
+    } catch (e) {
+      // контекст расширения уже недоступен (расширение обновлено): ничего не делаем
+    }
+  });
+  window.addEventListener('lof:bets-sync', () => {
+    if (!panel.hidden) load();
+  });
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type !== 'bets-sync') return false;
+    window.dispatchEvent(new Event('lof:bets-sync'));
+    if (!panel.hidden) load();
+    return false;
+  });
 
   chrome.storage.local.get(['visible', 'size']).then(({ visible, size: saved }) => {
     size = saved ?? null;

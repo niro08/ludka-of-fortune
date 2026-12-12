@@ -948,9 +948,15 @@ async function recordBet(ev, amount) {
     });
     toast(t('bets.recorded'));
     loadBets();
+    notifyBetsChanged();
   } catch (err) {
     toast(t('bets.notRecorded', { message: err.message }));
   }
+}
+
+/** Сообщает расширению (через виджет этой вкладки), что история изменилась на сервере. */
+function notifyBetsChanged() {
+  window.dispatchEvent(new Event('lof:bets-changed'));
 }
 
 async function loadBets() {
@@ -1029,6 +1035,7 @@ async function setBetStatusOnServer(id, status) {
   try {
     await apiSend('PATCH', `/api/bets/${encodeURIComponent(id)}`, { status });
     loadBets();
+    notifyBetsChanged();
   } catch (err) {
     toast(t('bets.statusErr', { message: err.message }));
   }
@@ -1039,6 +1046,7 @@ async function deleteBetOnServer(id) {
   try {
     await apiSend('DELETE', `/api/bets/${encodeURIComponent(id)}`);
     loadBets();
+    notifyBetsChanged();
   } catch (err) {
     toast(t('bets.deleteErr', { message: err.message }));
   }
@@ -1049,6 +1057,7 @@ async function clearHistory() {
   try {
     await apiSend('DELETE', '/api/bets');
     loadBets();
+    notifyBetsChanged();
   } catch (err) {
     toast(err.message);
   }
@@ -1106,6 +1115,8 @@ function bindUi() {
   $('#btn-back-lobby').addEventListener('click', () => go('lobby'));
   $('#btn-refresh-matches').addEventListener('click', () => loadMatches({ refresh: true }));
   $('#bets-clear').addEventListener('click', clearHistory);
+  // Изменения, сделанные в расширении (в других вкладках), приходят сюда через событие страницы.
+  window.addEventListener('lof:bets-sync', () => loadBets());
   $('#home-link').addEventListener('click', (e) => {
     e.preventDefault();
     newMatch();
