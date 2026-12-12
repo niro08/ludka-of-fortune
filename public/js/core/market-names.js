@@ -63,3 +63,40 @@ export function localizeMarketName(name, lang = getLang()) {
   const rest = text.slice(hit.key.length).replace(/[\p{L}]+/gu, (w) => MARKET_WORDS_TT[fold(w)] ?? w);
   return `${hit.tt}${rest}`;
 }
+
+// ---------- Короткие названия команд (только для показа в истории) ----------
+
+/** Слова, которые не нужны в коротком названии: «Team Spirit» → «Spirit». */
+const GENERIC_TEAM_WORDS = new Set(['team', 'esports', 'e-sports', 'gaming', 'club']);
+
+/** Явные сокращения. Ключи без регистра и без различия «е»/«ё». Дополняйте по мере появления команд. */
+export const TEAM_ABBR = {
+  "1w Team": "1Win",
+  "Team Liquid": "Liquid",
+  "Team Spirit": "Spirit",
+  "Team Yandex": "Yandex"
+};
+
+const teamKey = (s) => String(s ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+// Ключи словаря приводятся к тому же виду, что и поиск: регистр и «ё» в словаре не важны.
+const TEAM_ABBR_BY_KEY = Object.fromEntries(Object.entries(TEAM_ABBR).map(([k, v]) => [teamKey(k), v]));
+
+/** Короткое название команды: из словаря, иначе первое значимое слово (без «Team», «Esports» и т.п.). */
+export function shortTeamName(name) {
+  const full = teamKey(name);
+  if (!full) return '';
+  if (TEAM_ABBR_BY_KEY[full]) return TEAM_ABBR_BY_KEY[full];
+  const words = String(name).trim().split(/\s+/).filter((w) => !GENERIC_TEAM_WORDS.has(teamKey(w)));
+  return words.length ? words[0] : String(name).trim();
+}
+
+/** Заменяет в тексте полные названия команд на короткие. Более длинные названия заменяются первыми. */
+export function shortenTeamsInText(text, teams = []) {
+  let out = String(text ?? '');
+  const sorted = [...new Set(teams.filter(Boolean))].sort((a, b) => b.length - a.length);
+  for (const team of sorted) {
+    const re = new RegExp(team.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'giu');
+    out = out.replace(re, shortTeamName(team));
+  }
+  return out;
+}

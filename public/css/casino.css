@@ -968,3 +968,6 @@ body {
 
 /* История ставок внизу, на всех экранах */
 .history-dock { max-width: 960px; margin: 28px auto 48px; padding: 0 16px; }
+
+/* История: длинные названия маркетов переносятся в две строки, шрифт меньше */
+.history__what { font-size: 0.8rem; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

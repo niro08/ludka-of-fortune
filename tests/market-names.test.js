@@ -42,3 +42,24 @@ test('все префиксы из списка переводятся', () => {
     assert.notEqual(out, `${ru} 1W 2.5`, `не переведён: ${ru}`);
   }
 });
+
+import { shortTeamName, shortenTeamsInText } from '../public/js/core/market-names.js';
+
+test('shortTeamName: словарь (без учёта регистра) и общие слова', () => {
+  assert.equal(shortTeamName('1w Team'), '1Win');
+  assert.equal(shortTeamName('1W TEAM'), '1Win');
+  assert.equal(shortTeamName('Team Spirit'), 'Spirit');
+  assert.equal(shortTeamName('Natus Vincere'), 'Natus');
+  assert.equal(shortTeamName('Team Liquid'), 'Liquid');
+  assert.equal(shortTeamName(''), '');
+});
+
+test('shortenTeamsInText: полные названия в тексте заменяются, остальное не меняется', () => {
+  const teams = ['1w Team', 'Team Spirit'];
+  assert.equal(
+    shortenTeamsInText('Тотал убийств команды на карте Team Spirit Меньше 26.5', teams),
+    'Тотал убийств команды на карте Spirit Меньше 26.5',
+  );
+  assert.equal(shortenTeamsInText('Исход П1 (Карта 1)', teams), 'Исход П1 (Карта 1)');
+  assert.equal(shortenTeamsInText('Гонка убийств 1w  Team 15', teams), 'Гонка убийств 1Win 15');
+});

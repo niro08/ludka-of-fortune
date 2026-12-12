@@ -4,7 +4,7 @@
 import { Wheel } from './wheel.js';
 import { unlock, setMuted, isMuted, playFanfare } from './audio.js';
 import { t, applyI18n, setLang, getLang } from './i18n.js';
-import { localizeMarketName } from './core/market-names.js';
+import { localizeMarketName, shortTeamName, shortenTeamsInText } from './core/market-names.js';
 import {
   buildAmountSectors,
   pickWheelSectors,
@@ -999,7 +999,7 @@ function renderBets(bets) {
     });
     list.append(h('li', { class: `history__item history__item--${status}` }, [
       h('span', { class: 'history__when', text: formatWhen(b.placedAt) }),
-      h('span', { class: 'history__what', text: `${b.team1} — ${b.team2} · ${t('common.map', { n: b.map })} · ${localizeMarketName(b.event)}` }),
+      h('span', { class: 'history__what', title: `${b.team1} — ${b.team2} · ${t('common.map', { n: b.map })} · ${localizeMarketName(b.event)}`, text: `${shortTeamName(b.team1)} — ${shortTeamName(b.team2)} · ${t('common.map', { n: b.map })} · ${shortenTeamsInText(localizeMarketName(b.event), [b.team1, b.team2])}` }),
       h('span', { class: 'history__num', text: `${fmtOdds(b.odds)} × ${fmtInt.format(b.amount)} = ${fmtMoney.format(b.win)}` }),
       h('span', { class: 'history__actions' }, [
         mark('won', t('bets.btnWon'), 'btn--win'),
