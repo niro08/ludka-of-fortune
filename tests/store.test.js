@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readJson, writeJsonFile, serialize } from '../server/store.js';
-import { normalizeBet, addBet, listBets, clearBets, setBetStatus } from '../server/bets.js';
+import { normalizeBet, addBet, listBets, clearBets, setBetStatus, deleteBet } from '../server/bets.js';
 import { isFresh } from '../server/odds-service.js';
 
 async function tmpFile(name) {
@@ -81,4 +81,15 @@ test('setBetStatus: меняет статус, по умолчанию став�
   assert.equal((await setBetStatus(bet.id, 'lost', file)).status, 'lost');
   assert.equal((await setBetStatus(bet.id, 'maybe', file)).error, 'status должен быть pending, won или lost');
   assert.equal(await setBetStatus('нет-такой', 'won', file), null);
+});
+
+test('deleteBet: удаляет только указанную ставку, неизвестный id — false', async () => {
+  const file = await tmpFile('delete.json');
+  const a = (await addBet({ team1: 'A', team2: 'B', map: 1, event: 'П1', odds: 2, amount: 100 }, file)).bet;
+  const b = (await addBet({ team1: 'A', team2: 'B', map: 2, event: 'П2', odds: 2, amount: 50 }, file)).bet;
+  assert.equal(await deleteBet(a.id, file), true);
+  assert.deepEqual((await listBets(file)).map((x) => x.id), [b.id]);
+  assert.equal(await deleteBet(a.id, file), false);
+  assert.equal(await deleteBet('нет-такой', file), false);
+  assert.equal((await listBets(file)).length, 1);
 });

@@ -1005,6 +1005,14 @@ function renderBets(bets) {
         mark('won', t('bets.btnWon'), 'btn--win'),
         mark('lost', t('bets.btnLost'), 'btn--lose'),
         h('span', { class: 'history__status', text: t(`bets.status.${status}`) }),
+        h('button', {
+          class: 'history__del',
+          type: 'button',
+          text: '✕',
+          title: t('bets.delete'),
+          'aria-label': t('bets.delete'),
+          onclick: () => deleteBetOnServer(b.id),
+        }),
       ]),
     ]));
   }
@@ -1016,6 +1024,16 @@ async function setBetStatusOnServer(id, status) {
     loadBets();
   } catch (err) {
     toast(t('bets.statusErr', { message: err.message }));
+  }
+}
+
+async function deleteBetOnServer(id) {
+  if (!window.confirm(t('bets.deleteConfirm'))) return;
+  try {
+    await apiSend('DELETE', `/api/bets/${encodeURIComponent(id)}`);
+    loadBets();
+  } catch (err) {
+    toast(t('bets.deleteErr', { message: err.message }));
   }
 }
 

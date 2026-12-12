@@ -971,3 +971,17 @@ body {
 
 /* История: длинные названия маркетов переносятся в две строки, шрифт меньше */
 .history__what { font-size: 0.8rem; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* Удаление одной ставки из истории */
+.history__del {
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 77, 109, .5);
+  background: transparent;
+  color: #ff8fa1;
+  cursor: pointer;
+}
+.history__del:hover { background: rgba(255, 77, 109, .15); }

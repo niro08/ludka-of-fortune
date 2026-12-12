@@ -82,3 +82,16 @@ export async function setBetStatus(id, status, file = dataFile(BETS_FILE)) {
 export async function clearBets(file = dataFile(BETS_FILE)) {
   await serialize(file, () => writeJsonFile(file, []));
 }
+
+/** Удаляет одну ставку. Возвращает true, если ставка была. */
+export async function deleteBet(id, file = dataFile(BETS_FILE)) {
+  let removed = false;
+  await serialize(file, async () => {
+    const bets = await readJson(file, []);
+    const rest = bets.filter((b) => b.id !== id);
+    if (rest.length === bets.length) return;
+    removed = true;
+    await writeJsonFile(file, rest);
+  });
+  return removed;
+}

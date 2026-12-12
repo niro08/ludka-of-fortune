@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getMatches, getMapOdds } from './server/odds-service.js';
 import { getPolymarketMapOdds } from './server/polymarket.js';
-import { addBet, clearBets, listBets, setBetStatus } from './server/bets.js';
+import { addBet, clearBets, deleteBet, listBets, setBetStatus } from './server/bets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -109,6 +109,10 @@ async function handleBets(req, res, url) {
       if (bet?.error) return sendJson(res, 400, { error: bet.error });
       if (!bet) return sendJson(res, 404, { error: 'Ставка не найдена' });
       return sendJson(res, 200, { bet });
+    }
+    if (req.method === 'DELETE' && statusRoute) {
+      if (!(await deleteBet(statusRoute[1]))) return sendJson(res, 404, { error: 'Ставка не найдена' });
+      return sendJson(res, 200, { ok: true });
     }
     if (req.method === 'GET') return sendJson(res, 200, { bets: await listBets() });
     if (req.method === 'POST') {
