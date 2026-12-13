@@ -1,6 +1,6 @@
 // История ставок: проверка входных данных, расчёт выигрыша и хранение в data/bets.json.
 import { randomUUID } from 'node:crypto';
-import { parseOdds, potentialWin } from '../public/js/core/markets.js';
+import { MAX_MAPS, parseOdds, potentialWin } from '../public/js/core/markets.js';
 import { dataFile, readJson, serialize, writeJsonFile } from './store.js';
 
 const BETS_FILE = 'bets.json';
@@ -26,7 +26,7 @@ export function normalizeBet(input, now = new Date()) {
 
   if (!team1 || !team2) return { error: 'Не указаны команды матча' };
   if (!event) return { error: 'Не указано событие' };
-  if (![1, 2, 3].includes(map)) return { error: 'map должен быть 1, 2 или 3' };
+  if (!Number.isInteger(map) || map < 1 || map > MAX_MAPS) return { error: `map должен быть от 1 до ${MAX_MAPS}` };
   if (odds === null) return { error: 'Некорректный коэффициент' };
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) return { error: 'Некорректная сумма' };
 

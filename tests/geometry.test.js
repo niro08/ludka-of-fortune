@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  sectorAngle,
+  TAU,
+  sectorLayout,
   normalize,
   polarToCartesian,
   slicePath,
+  sectorAtAngle,
   sectorIndexAt,
   targetRotation,
   pointInSector,
@@ -18,11 +20,28 @@ function angleDiff(a, b) {
   return Math.abs(d);
 }
 
-test('sectorAngle делит окружность на N равных частей', () => {
-  assert.equal(sectorAngle(12), 30);
-  assert.equal(sectorAngle(14), 360 / 14);
-  assert.throws(() => sectorAngle(1), RangeError);
-  assert.throws(() => sectorAngle(2.5), RangeError);
+test('sectorLayout без весов делит окружность поровну', () => {
+  const { angles, starts } = sectorLayout(12);
+  assert.ok(angles.every((a) => Math.abs(a - 30) < EPS));
+  assert.equal(starts[0], 0);
+  assert.ok(Math.abs(starts[11] - 330) < EPS);
+  assert.throws(() => sectorLayout(1), RangeError);
+  assert.throws(() => sectorLayout(2.5), RangeError);
+});
+
+test('sectorLayout с весами: ширина пропорциональна весу, сумма углов 360', () => {
+  const { angles, starts } = sectorLayout(3, [1, 3, 6]);
+  assert.ok(Math.abs(angles[0] - 36) < EPS);
+  assert.ok(Math.abs(angles[1] - 108) < EPS);
+  assert.ok(Math.abs(angles[2] - 216) < EPS);
+  assert.ok(Math.abs(angles.reduce((s, a) => s + a, 0) - TAU) < EPS);
+  assert.deepEqual(starts.map((s) => Math.round(s)), [0, 36, 144]);
+});
+
+test('sectorLayout: отвергает нулевые и отрицательные веса, неверную длину', () => {
+  assert.throws(() => sectorLayout(2, [1, 0]), RangeError);
+  assert.throws(() => sectorLayout(2, [1, -2]), RangeError);
+  assert.throws(() => sectorLayout(3, [1, 2]), RangeError);
 });
 
 test('polarToCartesian: 0° — верх, 90° — право, 180° — низ', () => {
@@ -39,26 +58,41 @@ test('slicePath: флаг большой дуги ставится для сек
   assert.match(slicePath(0, 0, 10, 0, 270), / 1 1 /);
 });
 
-test('sectorIndexAt: центр каждого сектора под указателем даёт его индекс', () => {
-  for (const n of [2, 12, 13, 14, 16, 20]) {
-    const theta = 360 / n;
-    for (let k = 0; k < n; k++) {
-      const rot = -(k + 0.5) * theta; // колесный угол центра сектора стоит под указателем
-      assert.equal(sectorIndexAt(rot, n), k, `n=${n}, k=${k}`);
-    }
+test('sectorIndexAt: центр каждого сектора под указателем даёт его индекс, в том числе при весах', () => {
+  const layouts = [
+    sectorLayout(2),
+    sectorLayout(12),
+    sectorLayout(14),
+    sectorLayout(4, [1, 5, 2, 8]),
+    sectorLayout(3, [90, 1, 40]),
+  ];
+  for (const layout of layouts) {
+    layout.starts.forEach((start, k) => {
+      const center = start + layout.angles[k] / 2;
+      const rot = -center; // центр сектора k стоит под указателем
+      assert.equal(sectorIndexAt(rot, layout), k, `k=${k}`);
+    });
   }
 });
 
+test('sectorAtAngle: границы относятся к правой стороне, на 360 возвращается первый сектор', () => {
+  const layout = sectorLayout(3, [1, 1, 2]);
+  assert.equal(sectorAtAngle(0, layout), 0);
+  assert.equal(sectorAtAngle(89.999, layout), 0);
+  assert.equal(sectorAtAngle(90, layout), 1);
+  assert.equal(sectorAtAngle(359.999, layout), 2);
+  assert.equal(sectorAtAngle(360, layout), 0);
+});
+
 test('sectorIndexAt корректен при произвольном накопленном вращении', () => {
-  const n = 14;
+  const layout = sectorLayout(14, [3, 1, 7, 2, 2, 5, 1, 1, 9, 4, 2, 2, 6, 1]);
   for (let i = 0; i < 500; i++) {
     const rot = (Math.random() - 0.5) * 20000;
-    const idx = sectorIndexAt(rot, n);
-    assert.ok(idx >= 0 && idx < n);
+    const idx = sectorIndexAt(rot, layout);
+    assert.ok(idx >= 0 && idx < 14);
     // Указатель действительно внутри сектора idx
     const a = normalize(-rot);
-    const theta = 360 / n;
-    assert.ok(a >= idx * theta - EPS && a < (idx + 1) * theta + EPS);
+    assert.ok(a >= layout.starts[idx] - EPS && a < layout.starts[idx] + layout.angles[idx] + EPS);
   }
 });
 
@@ -78,24 +112,32 @@ test('targetRotation: указатель приходит ровно в зада
   }
 });
 
-test('targetRotation + sectorIndexAt: выбранный сектор действительно останавливается под указателем', () => {
-  const n = 14;
-  for (let k = 0; k < n; k++) {
-    const a = pointInSector(n, k, 0.5);
+test('targetRotation + sectorIndexAt: выбранный сектор останавливается под указателем, в том числе при весах', () => {
+  const layout = sectorLayout(5, [10, 1, 4, 2, 3]);
+  for (let k = 0; k < 5; k++) {
+    const a = pointInSector(layout, k, 0.5);
     const r = targetRotation(123.4, a, 7);
-    assert.equal(sectorIndexAt(r, n), k);
+    assert.equal(sectorIndexAt(r, layout), k);
   }
 });
 
 test('pointInSector: точка остановки в пределах 15–85% сектора', () => {
-  const n = 14;
-  const theta = 360 / n;
+  const layout = sectorLayout(4, [1, 5, 2, 8]);
   for (let i = 0; i <= 100; i++) {
     const ratio = i / 100;
-    for (let k = 0; k < n; k++) {
-      const a = pointInSector(n, k, ratio);
-      const local = a - k * theta;
-      assert.ok(local >= 0.15 * theta - EPS && local <= 0.85 * theta + EPS);
+    for (let k = 0; k < 4; k++) {
+      const a = pointInSector(layout, k, ratio);
+      const local = a - layout.starts[k];
+      assert.ok(local >= 0.15 * layout.angles[k] - EPS && local <= 0.85 * layout.angles[k] + EPS);
     }
   }
+});
+
+test('честность: доля площади сектора совпадает с долей веса', () => {
+  const weights = [1, 3, 6];
+  const layout = sectorLayout(3, weights);
+  const total = weights.reduce((s, w) => s + w, 0);
+  weights.forEach((w, k) => {
+    assert.ok(Math.abs(layout.angles[k] / TAU - w / total) < EPS);
+  });
 });

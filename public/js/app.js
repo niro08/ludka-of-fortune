@@ -23,6 +23,8 @@ import {
   MIN_WHEEL_SECTORS,
   POOL_MIN,
   POOL_MAX,
+  mapsInFormat,
+  sectorWeight,
 } from './core/markets.js';
 import { randomUint32, shuffle } from './core/rng.js';
 
@@ -235,11 +237,23 @@ function renderMatches() {
   if (gsap) gsap.from(list.children, { opacity: 0, y: 16, duration: 0.4, stagger: 0.05, ease: 'power2.out' });
 }
 
+/** Кнопки карт по формату матча: Bo5 — пять карт, Bo3 — три. */
+function renderMapButtons(count) {
+  $('#stage-map .map-buttons').replaceChildren(...Array.from({ length: count }, (_, i) => h('button', {
+    class: 'btn btn--map',
+    type: 'button',
+    'data-map': String(i + 1),
+    'aria-pressed': 'false',
+    text: `Map ${i + 1}`,
+  })));
+}
+
 function selectMatch(m) {
   unlock();
   resetFromMatch();
   state.match = m;
   $('#match-head').textContent = `${m.team1} — ${m.team2}`;
+  renderMapButtons(mapsInFormat(m.format));
   renderTeamFilter();
   $$('.btn--map').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   $('#manual-panel').hidden = true;
@@ -297,6 +311,8 @@ function showRulesStatus(text, isError = false) {
 }
 
 function renderGroupRules() {
+  // Ширина секторов зависит от правил: после любого изменения колесо перерисовываем, если оно уже собрано.
+  if (wheelEvent && state.pool.length && !wheelEvent.busy) setEventSectors();
   const list = $('#rules-list');
   list.innerHTML = '';
   $('#rules-empty').hidden = state.groupRules.length > 0;
@@ -371,6 +387,23 @@ function loadBlacklist() {
   }
 }
 
+/** Сколько маркетов удалено с билетов на этом матче и карте. Сбрасывается при полной замене списка. */
+const removedKey = () => `lof-removed:${state.match?.id}:${state.map}`;
+
+function loadRemoved() {
+  const n = Number(localStorage.getItem(removedKey()));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function addRemoved(count) {
+  if (!state.match || !state.map || count <= 0) return;
+  localStorage.setItem(removedKey(), String(loadRemoved() + count));
+}
+
+function resetRemoved() {
+  if (state.match && state.map) localStorage.removeItem(removedKey());
+}
+
 function addToBlacklist(key) {
   if (!state.match || !state.map) return;
   const list = loadBlacklist();
@@ -411,11 +444,12 @@ function updateWheelFromList() {
 
   state.rows = rows;
   state.allEvents = built.events;
+  resetRemoved();
   state.pool = pool;
   state.event = null;
   renderRows();
   saveDraft();
-  wheelEvent.setSectors(state.pool.map(sectorLabel));
+  setEventSectors();
   wheelEvent.setSpinEnabled(true);
   $('#event-result').hidden = true;
   $('#btn-to-amount').hidden = true;
@@ -662,7 +696,7 @@ function enterEvent() {
   if (!state.pool.length) return;
   go('event');
   const w = ensureWheelEvent();
-  w.setSectors(state.pool.map(sectorLabel));
+  setEventSectors();
   w.setSpinEnabled(true);
   updateWheelHint();
   $('#event-result').hidden = true;
@@ -865,10 +899,19 @@ function loadWheelSize() {
   }
 }
 
+/** Колесо событий: подписи и ширины секторов по вероятностям групп. Маркеты с шансом 0 с колеса убираются. */
+function setEventSectors() {
+  state.pool = state.pool.filter((ev) => sectorWeight(ev, state.groupRules) > 0);
+  wheelEvent.setSectors(state.pool.map(sectorLabel), state.pool.map((ev) => sectorWeight(ev, state.groupRules)));
+}
+
 function updateWheelHint() {
   const total = state.allEvents.length;
+  const removed = loadRemoved();
   const eligible = eligibleEvents().length;
-  $('#wheel-size-hint').textContent = total ? t('size.hint', { total, n: Math.min(state.wheelSize, eligible) }) : '';
+  $('#wheel-size-hint').textContent = total || removed
+    ? t('size.hint', { total, removed, n: Math.min(state.wheelSize, eligible) })
+    : '';
 }
 
 /**
@@ -899,7 +942,7 @@ function rebuildWheelBySize() {
   if (pool.length < MIN_WHEEL_SECTORS) return false;
   state.pool = pool;
   state.event = null;
-  wheelEvent.setSectors(state.pool.map(sectorLabel));
+  setEventSectors();
   wheelEvent.setSpinEnabled(true);
   $('#event-result').hidden = true;
   $('#btn-to-amount').hidden = true;
@@ -921,7 +964,9 @@ function replaceDrawnEvent(ev) {
   // Выпавший маркет со всей группой удаляем из загруженного списка, чтобы они не вернулись при пересборке колеса.
   const drawnKey = groupOf(ev.name, state.groupRules);
   if (drawnKey !== null) addToBlacklist(drawnKey);
+  const allBefore = state.allEvents.length;
   state.allEvents = removeGroupOf(state.allEvents, ev, state.groupRules);
+  addRemoved(allBefore - state.allEvents.length);
   // Тот же список виден на экране карты и сохраняется: группу убираем и оттуда, иначе она вернётся.
   const rowsBefore = state.rows.length;
   state.rows = removeGroupOf(state.rows, ev, state.groupRules);
@@ -930,9 +975,10 @@ function replaceDrawnEvent(ev) {
     renderRows();
   }
   const { wheel, added, removed } = replaceDrawn(state.pool, eligibleEvents(state.allEvents), ev.id, state.groupRules);
+  updateWheelHint();
   if (!added.length && !removed) return;
   state.pool = wheel;
-  wheelEvent.setSectors(state.pool.map(sectorLabel));
+  setEventSectors();
 }
 
 function goTicket() {
@@ -982,7 +1028,7 @@ function rerollEvent() {
   state.pool = shuffle(state.pool);
   state.event = null;
   go('event');
-  wheelEvent.setSectors(state.pool.map(sectorLabel));
+  setEventSectors();
   $('#event-result').hidden = true;
   $('#btn-to-amount').hidden = true;
   wheelEvent.setSpinEnabled(true);
@@ -1167,7 +1213,7 @@ function relocalize() {
   if (state.event) showEventResult(state.event);
   if (state.amount != null) showAmountResult(state.amount);
   if (state.ticket) renderTicket();
-  if (state.pool.length && wheelEvent && !wheelEvent.busy) wheelEvent.setSectors(state.pool.map(sectorLabel));
+  if (state.pool.length && wheelEvent && !wheelEvent.busy) setEventSectors();
   if (wheelEvent) wheelEvent.spinBtn.setAttribute('aria-label', t('wheel.spinAria'));
   if (wheelAmount) wheelAmount.spinBtn.setAttribute('aria-label', t('wheel.spinAria'));
   syncSound();
@@ -1194,7 +1240,11 @@ function bindUi() {
     e.preventDefault();
     newMatch();
   });
-  $$('.btn--map').forEach((b) => b.addEventListener('click', () => selectMap(Number(b.dataset.map))));
+  // Кнопки карт создаются при выборе матча, поэтому слушатель стоит на контейнере.
+  $('#stage-map .map-buttons').addEventListener('click', (e) => {
+    const b = e.target.closest('.btn--map');
+    if (b) selectMap(Number(b.dataset.map));
+  });
 
   $('#manual-add').addEventListener('click', addRow);
   $('#manual-paste-apply').addEventListener('click', applyPasteList);

@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 // Честность: победитель выбирается ДО анимации криптогенератором (randomIndex),
 // анимация лишь доводит колесо до уже выбранного угла. Визуальная физика не влияет на исход.
 
-import { sectorAngle, slicePath, sectorIndexAt, targetRotation, pointInSector } from './core/geometry.js';
+import { TAU, sectorLayout, sectorAtAngle, slicePath, sectorIndexAt, targetRotation, pointInSector } from './core/geometry.js';
 import { randomIndex, randomFloat } from './core/rng.js';
 import { playTick } from './audio.js';
 
@@ -212,14 +212,15 @@ export class Wheel {
   /**
    * Перерисовать сектора. items: массив строк (подписей), длина 2–20.
    */
-  setSectors(labels) {
+  setSectors(labels, weights = null) {
     if (labels.length < 2) throw new RangeError(t('wheel.minSectors'));
     const n = labels.length;
+    const layout = sectorLayout(n, weights);
+    this.layout = layout;
     this.items = labels.slice();
     this.sectorsLayer.innerHTML = '';
     this.groups = [];
 
-    const theta = sectorAngle(n);
     const theme = THEMES[this.theme];
     const colors = pickFills(n, theme.palette, theme.spare);
     const fontSize = n > 16 ? 10.5 : n > 12 ? 11.5 : 12.5;
@@ -227,9 +228,9 @@ export class Wheel {
 
     const textNodes = [];
     labels.forEach((label, i) => {
-      const start = i * theta;
-      const end = (i + 1) * theta;
-      const center = start + theta / 2;
+      const start = layout.starts[i];
+      const end = start + layout.angles[i];
+      const center = start + layout.angles[i] / 2;
       const fill = colors[i];
 
       const g = el('g', { class: 'sector', 'data-index': i }, this.sectorsLayer);
@@ -300,7 +301,7 @@ export class Wheel {
 
   /** Индекс сектора под указателем в текущий момент. */
   currentIndex() {
-    return sectorIndexAt(this.rot, this.items.length);
+    return sectorIndexAt(this.rot, this.layout);
   }
 
   /**
@@ -367,8 +368,11 @@ export class Wheel {
     this.clearWinner();
 
     // 1) Честный выбор победителя ДО анимации
-    const k = randomIndex(n);
-    const wheelAngle = pointInSector(n, k, randomFloat());
+    // Точка на круге выбирается равномерно; сектор, в который она попала, шире — выпадает чаще.
+    const u = randomFloat() * TAU;
+    const k = sectorAtAngle(u, this.layout);
+    const ratio = (u - this.layout.starts[k]) / this.layout.angles[k];
+    const wheelAngle = pointInSector(this.layout, k, ratio);
     const turns = minTurns + randomIndex(maxTurns - minTurns + 1);
 
     // 2) Траектория: откат −15° → разгон и долгое замедление → проскок и откат к цели.
@@ -380,7 +384,7 @@ export class Wheel {
 
     this.proxy.rot = start;
     this.lastRot = start;
-    this.lastIdx = sectorIndexAt(start, n);
+    this.lastIdx = sectorIndexAt(start, this.layout);
 
     return new Promise((resolve) => {
       const tl = gsap.timeline({

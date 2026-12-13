@@ -154,3 +154,14 @@ test('mockMapOdds: детерминирован и всегда проходит
     }
   }
 });
+
+test('mapsInFormat: Bo5 — пять карт, Bo3 — три, без формата — три', async () => {
+  const { mapsInFormat, MAX_MAPS } = await import('../public/js/core/markets.js');
+  assert.equal(mapsInFormat('Bo5'), 5);
+  assert.equal(mapsInFormat('bo5'), 5);
+  assert.equal(mapsInFormat('Bo3'), 3);
+  assert.equal(mapsInFormat('Bo1'), 1);
+  assert.equal(mapsInFormat('Bo7'), MAX_MAPS);
+  assert.equal(mapsInFormat(''), 3);
+  assert.equal(mapsInFormat(undefined), 3);
+});

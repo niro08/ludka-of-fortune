@@ -51,7 +51,8 @@ test('normalizeBet: выигрыш считается на сервере, му�
   assert.equal(ok.bet.matchId, 'ps-1');
   assert.ok(ok.bet.id.length > 10);
 
-  assert.match(normalizeBet({ team1: 'A', team2: 'B', map: 4, event: 'x', odds: 2, amount: 100 }).error, /map/);
+  assert.match(normalizeBet({ team1: 'A', team2: 'B', map: 6, event: 'x', odds: 2, amount: 100 }).error, /map/);
+  assert.equal(normalizeBet({ team1: 'A', team2: 'B', map: 5, event: 'x', odds: 2, amount: 100 }).error, undefined);
   assert.match(normalizeBet({ team1: 'A', team2: 'B', map: 1, event: 'x', odds: 0.5, amount: 100 }).error, /коэффициент/);
   assert.match(normalizeBet({ team1: 'A', team2: 'B', map: 1, event: 'x', odds: 2, amount: -5 }).error, /сумма/);
   assert.match(normalizeBet({ team1: '', team2: 'B', map: 1, event: 'x', odds: 2, amount: 5 }).error, /команды/);

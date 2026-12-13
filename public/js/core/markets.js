@@ -1,7 +1,7 @@
 // Бизнес-логика рынков и сумм: валидация линии, отбор событий, сектора второго колеса.
 // Чистые функции без DOM — их тестирует node --test.
 
-import { randomFloat, randomIndex, shuffle } from './rng.js';
+import { shuffle } from './rng.js';
 import { t } from '../i18n.js';
 
 export const POOL_MIN = 2;
@@ -417,13 +417,21 @@ export function orderPulledFirst(rows) {
 
 export const DEFAULT_CHANCE = 100;
 export const MIN_WHEEL_SECTORS = 2;
-const PICK_ATTEMPTS = 20;
 
 /**
  * Правило группы: { prefix, chance }. Группа — все маркеты, название которых начинается с prefix
  * (по целым словам). chance (0–100) — шанс, что группа попадёт в колесо.
  */
 /** Все «Пик героя <герой>» — одна группа с этим префиксом. */
+/** Наибольший формат матча (Bo5 — пять карт). Сервер и интерфейс проверяют номер карты по этой границе. */
+export const MAX_MAPS = 5;
+
+/** Сколько карт в матче по формату «BoN»: Bo3 → 3, Bo5 → 5. Без распознанного формата — 3. */
+export function mapsInFormat(format) {
+  const m = /^Bo(\d+)$/i.exec(String(format ?? '').trim());
+  return m && Number(m[1]) >= 1 ? Math.min(Number(m[1]), MAX_MAPS) : 3;
+}
+
 export const HERO_PICK_PREFIX = 'Пик героя';
 const isHeroPickKey = (key) => /^пик героя\s+\S/.test(key);
 
@@ -444,7 +452,8 @@ export function sanitizeRules(list) {
     for (const k of heroKeys) out.delete(k);
     out.set(plainKey, { prefix: HERO_PICK_PREFIX, chance });
   }
-  return [...out.values()];
+  // Сортировка: большая вероятность сверху, при равенстве — по названию.
+  return [...out.values()].sort((x, y) => y.chance - x.chance || x.prefix.localeCompare(y.prefix, 'ru'));
 }
 
 /** Ключ группы события или null. Если подходят несколько правил, берётся самое длинное. */
@@ -482,38 +491,27 @@ export function groupChance(key, rules = []) {
   return rule ? rule.chance : DEFAULT_CHANCE;
 }
 
-/** Один бросок на группу за операцию. Маркет без группы (null) проходит всегда. */
-function groupLottery(rules, rnd) {
-  const cache = new Map();
-  return (key) => {
-    if (key === null) return true;
-    if (!cache.has(key)) cache.set(key, rnd() * 100 < groupChance(key, rules));
-    return cache.get(key);
-  };
+/** Ширина сектора маркета на колесе = вероятность его группы (100 без правила). Ноль — маркет на колесо не попадает. */
+export function sectorWeight(event, rules = []) {
+  return groupChance(groupOf(event.name, rules), rules);
 }
 
 /**
- * Выбор секторов колеса из всех загруженных событий. Каждая группа один раз проходит бросок
- * по своей вероятности; из попавших в колесо случайно берётся не больше size событий.
- * Если попавших меньше MIN_WHEEL_SECTORS, бросок повторяется (до 20 раз).
+ * Выбор секторов колеса: случайные size событий из всех загруженных. Вероятность на отбор не влияет,
+ * она задаёт ширину сектора (см. sectorWeight). Маркеты с шансом 0 не берутся.
  */
-export function pickWheelSectors(all, size, rules = [], rnd = randomFloat) {
-  let candidates = [];
-  for (let attempt = 0; attempt < PICK_ATTEMPTS; attempt++) {
-    const pass = groupLottery(rules, rnd);
-    candidates = all.filter((e) => pass(groupOf(e.name, rules)));
-    if (candidates.length >= MIN_WHEEL_SECTORS) break;
-  }
+export function pickWheelSectors(all, size, rules = []) {
+  const candidates = all.filter((e) => sectorWeight(e, rules) > 0);
   return shuffle(candidates).slice(0, Math.min(size, candidates.length));
 }
 
 /**
  * Выпавший на билете маркет вместе со всей своей группой уходит с колеса. Освободившиеся места
- * занимают случайные маркеты из загруженных: не из этой группы, не уже стоящие на колесе и с учётом
- * вероятностей групп. Если подходящих не хватает, лишние места убираются, но не ниже MIN_WHEEL_SECTORS.
+ * занимают случайные маркеты из загруженных: не из этой группы, не уже стоящие на колесе и не с шансом 0.
+ * Если подходящих не хватает, лишние места убираются, но не ниже MIN_WHEEL_SECTORS.
  * Исходный массив не меняется. Возвращает { wheel, added, removed }.
  */
-export function replaceDrawn(wheel, all, drawnId, rules = [], rnd = randomFloat) {
+export function replaceDrawn(wheel, all, drawnId, rules = []) {
   const drawn = wheel.find((e) => e.id === drawnId);
   if (!drawn) return { wheel, added: [], removed: 0 };
   const key = groupOf(drawn.name, rules);
@@ -525,8 +523,7 @@ export function replaceDrawn(wheel, all, drawnId, rules = [], rnd = randomFloat)
   });
 
   const inWheel = new Set(wheel.map((e) => e.id));
-  const pass = groupLottery(rules, rnd);
-  const spares = shuffle(all.filter((e) => !inWheel.has(e.id) && !isGroup(e) && pass(groupOf(e.name, rules))));
+  const spares = shuffle(all.filter((e) => !inWheel.has(e.id) && !isGroup(e) && sectorWeight(e, rules) > 0));
 
   const next = wheel.slice();
   const added = [];

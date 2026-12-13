@@ -87,8 +87,8 @@
         </details>
         <details class="manual__paste group-rules">
           <summary data-i18n="rules.summary">Вероятности групп маркетов</summary>
-          <p class="muted manual__hint" data-i18n="rules.hint">Группа — все маркеты, название которых начинается с указанного текста. Вероятность — шанс, что группа попадёт в колесо при сборке и при замене выпавшего маркета. Правила общие для всех матчей и карт.</p>
-          <p id="rules-empty" class="muted" data-i18n="rules.empty">Правил пока нет: все маркеты попадают в колесо с вероятностью 100%.</p>
+          <p class="muted manual__hint" data-i18n="rules.hint">Группа — все маркеты, название которых начинается с указанного текста. Вероятность задаёт ширину секторов группы на колесе: чем выше вероятность, тем шире сектор. Вероятность 0 — группа на колесе не попадает. Правила общие для всех матчей и карт.</p>
+          <p id="rules-empty" class="muted" data-i18n="rules.empty">Правил пока нет: все маркеты на колесе одинаковой ширины (вероятность 100%).</p>
           <ul id="rules-list" class="rules__list"></ul>
           <div class="row row--center row--wrap rules__form">
             <input id="rule-prefix" type="text" maxlength="80" spellcheck="false" data-i18n-aria="rules.prefix" data-i18n-placeholder="rules.placeholder" aria-label="Начало названия группы" placeholder="Тотал убийств команды на карте">

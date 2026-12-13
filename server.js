@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getMatches, getMapOdds } from './server/odds-service.js';
 import { getPolymarketMapOdds } from './server/polymarket.js';
+import { MAX_MAPS } from './public/js/core/markets.js';
 import { addBet, clearBets, deleteBet, listBets, setBetStatus } from './server/bets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -149,7 +150,7 @@ async function handleApi(req, res, url) {
     const mode = url.searchParams.get('mode') === 'mock' ? 'mock' : 'auto';
 
     if (!/^[\w-]{1,64}$/.test(match)) return sendJson(res, 400, { error: 'Некорректный match' });
-    if (![1, 2, 3].includes(map)) return sendJson(res, 400, { error: 'map должен быть 1, 2 или 3' });
+    if (!Number.isInteger(map) || map < 1 || map > MAX_MAPS) return sendJson(res, 400, { error: `map должен быть от 1 до ${MAX_MAPS}` });
 
     const result = await getMapOdds(match, map, { mode });
     if (result.error) return sendJson(res, result.status || 404, { error: result.error });
@@ -160,7 +161,7 @@ async function handleApi(req, res, url) {
     const match = url.searchParams.get('match') || '';
     const map = Number(url.searchParams.get('map'));
     if (!/^[\w-]{1,64}$/.test(match)) return sendJson(res, 400, { error: 'Некорректный match' });
-    if (![1, 2, 3].includes(map)) return sendJson(res, 400, { error: 'map должен быть 1, 2 или 3' });
+    if (!Number.isInteger(map) || map < 1 || map > MAX_MAPS) return sendJson(res, 400, { error: `map должен быть от 1 до ${MAX_MAPS}` });
 
     const { matches } = await getMatches();
     const m = matches.find((x) => x.id === match);

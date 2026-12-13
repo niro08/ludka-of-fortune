@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pickWheelSectors,
   replaceDrawn,
+  sectorWeight,
   groupOf,
   groupChance,
   sanitizeRules,
@@ -17,7 +18,6 @@ import {
 const ev = (id, name) => ({ id, name, label: `${name} • 2.00`, odds: 2, detail: name });
 const TOTAL = 'Тотал убийств команды на карте';
 const RULES = [{ prefix: TOTAL, chance: 100 }];
-const always = () => 0.5; // бросок 50: проходит любая группа с шансом больше 50
 
 test('groupOf: группа — маркеты, начинающиеся с правила, по целым словам', () => {
   const rules = [{ prefix: TOTAL }];
@@ -55,7 +55,7 @@ test('pickWheelSectors: группа с шансом 0 в колесо не по
     ev('a1', 'Исход П1'), ev('a2', 'Исход П2'), ev('a3', 'Исход Ничья'),
     ...Array.from({ length: 8 }, (_, i) => ev(`o${i}`, `Одиночный ${i}`)),
   ];
-  const picked = pickWheelSectors(all, 14, [{ prefix: 'Исход', chance: 0 }], always);
+  const picked = pickWheelSectors(all, 14, [{ prefix: 'Исход', chance: 0 }]);
   assert.equal(picked.length, 8);
   assert.ok(picked.every((e) => !e.name.startsWith('Исход')));
 });
@@ -66,14 +66,14 @@ test('pickWheelSectors: группа с шансом 100 попадает цел
     ...Array.from({ length: 10 }, (_, i) => ev(`o${i}`, `Одиночный ${i}`)),
   ];
   for (let k = 0; k < 20; k++) {
-    const picked = pickWheelSectors(all, 6, [{ prefix: TOTAL, chance: 100 }], always);
+    const picked = pickWheelSectors(all, 6, [{ prefix: TOTAL, chance: 100 }]);
     assert.equal(picked.length, 6);
   }
 });
 
 test('pickWheelSectors: если попавших меньше 2 даже после повторов, колесо короче 2', () => {
   const all = [ev('a1', 'Исход П1'), ev('a2', 'Исход П2'), ev('a3', 'Исход Ничья')];
-  const picked = pickWheelSectors(all, 14, [{ prefix: 'Исход', chance: 0 }], always);
+  const picked = pickWheelSectors(all, 14, [{ prefix: 'Исход', chance: 0 }]);
   assert.ok(picked.length < MIN_WHEEL_SECTORS);
 });
 
@@ -86,7 +86,7 @@ test('replaceDrawn: выпавший маркет убирается вмест�
   const spares = [ev('s1', 'Убийства ТБ 44.5'), ev('s2', 'Рошаны ТБ 3.5'), ev('s3', 'Убийства Чёт')];
   const all = [...wheel, ...spares, ev('g3', `${TOTAL} 2W Больше 30`)];
 
-  const res = replaceDrawn(wheel, all, 'g1', RULES, always);
+  const res = replaceDrawn(wheel, all, 'g1', RULES);
   assert.equal(res.wheel.length, 4);
   assert.equal(res.removed, 0);
   assert.equal(res.added.length, 2, 'две позиции группы заполнены');
@@ -102,7 +102,7 @@ test('replaceDrawn: без запасных группа убирается, п�
   const b = ev('b', 'Исход П1');
   const c = ev('c', 'Длит. ТБ 33.5 мин');
   const wheel = [g1, b, g2, c];
-  const res = replaceDrawn(wheel, wheel, 'g1', RULES, always);
+  const res = replaceDrawn(wheel, wheel, 'g1', RULES);
   assert.deepEqual(res.wheel, [b, c]);
   assert.equal(res.removed, 2);
   assert.deepEqual(res.added, []);
@@ -113,7 +113,7 @@ test('replaceDrawn: ниже 2 секторов не опускаем, груп�
   const g2 = ev('g2', `${TOTAL} 1W Меньше 26.5`);
   const b = ev('b', 'Исход П1');
   const wheel = [g1, g2, b];
-  const res = replaceDrawn(wheel, wheel, 'g1', RULES, always);
+  const res = replaceDrawn(wheel, wheel, 'g1', RULES);
   assert.equal(res.wheel.length, MIN_WHEEL_SECTORS);
   assert.equal(res.removed, 1);
   assert.ok(res.wheel.includes(b));
@@ -125,7 +125,7 @@ test('replaceDrawn: одиночный маркет без группы заме
   const z = ev('z', 'Убийства ТБ 44.5');
   const wheel = [x, y, z];
   const all = [...wheel, ev('s', 'Рошаны ТБ 3.5')];
-  const res = replaceDrawn(wheel, all, 'z', [], always);
+  const res = replaceDrawn(wheel, all, 'z', []);
   assert.equal(res.wheel.length, 3);
   assert.equal(res.added[0].id, 's');
   assert.equal(res.wheel.some((e) => e.id === 'z'), false);
@@ -133,7 +133,7 @@ test('replaceDrawn: одиночный маркет без группы заме
 
 test('replaceDrawn: если выпавшего нет на колесе, ничего не меняется', () => {
   const wheel = [ev('a', 'A1'), ev('b', 'B1')];
-  const res = replaceDrawn(wheel, wheel, 'нет-такого', RULES, always);
+  const res = replaceDrawn(wheel, wheel, 'нет-такого', RULES);
   assert.equal(res.wheel, wheel);
   assert.equal(res.removed, 0);
   assert.deepEqual(res.added, []);
@@ -145,7 +145,7 @@ test('replaceDrawn: группа с шансом 0 не возвращается
   const c = ev('c', 'Длит. ТБ 33.5 мин');
   const wheel = [g1, b, c];
   const all = [...wheel, ev('h1', 'Исход Ничья'), ev('h2', 'Исход П2'), ev('s', 'Рошаны ТБ 3.5')];
-  const res = replaceDrawn(wheel, all, 'g1', [{ prefix: 'Исход', chance: 0 }], always);
+  const res = replaceDrawn(wheel, all, 'g1', [{ prefix: 'Исход', chance: 0 }]);
   assert.equal(res.added.length, 1);
   assert.equal(res.added[0].id, 's');
 });
@@ -259,4 +259,47 @@ test('addMissingGroupRules: Больше и Меньше получают отд
   assert.deepEqual(added, ['Продолжительность карты Меньше', 'Продолжительность карты Больше']);
   assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты меньше');
   assert.equal(groupOf('Продолжительность карты Больше 40', rules), 'продолжительность карты больше');
+});
+
+test('sanitizeRules: правила сортируются по вероятности (сверху больше), при равной — по названию', () => {
+  const rules = sanitizeRules([
+    { prefix: 'Гонка убийств', chance: 30 },
+    { prefix: 'Исход', chance: 90 },
+    { prefix: 'Рошаны', chance: 67 },
+    { prefix: 'Агрессия', chance: 30 },
+  ]);
+  assert.deepEqual(rules.map((r) => r.prefix), ['Исход', 'Рошаны', 'Агрессия', 'Гонка убийств']);
+  // изменение вероятности переставляет правило
+  const moved = sanitizeRules(rules.map((r) => (r.prefix === 'Гонка убийств' ? { ...r, chance: 95 } : r)));
+  assert.equal(moved[0].prefix, 'Гонка убийств');
+});
+
+test('sectorWeight: ширина = вероятность группы, без правила 100, у шанса 0 — 0', () => {
+  const rules = [{ prefix: 'Исход', chance: 30 }, { prefix: 'Длит', chance: 0 }];
+  assert.equal(sectorWeight(ev('1', 'Исход П1'), rules), 30);
+  assert.equal(sectorWeight(ev('2', 'Длит ТБ 33.5'), rules), 0);
+  assert.equal(sectorWeight(ev('3', 'Рошаны ТБ 3.5'), rules), 100);
+});
+
+test('pickWheelSectors: вероятность не влияет на попадание — группы с разным шансом берутся целиком', () => {
+  const all = [ev('a1', 'Исход П1'), ev('a2', 'Исход П2'), ev('b1', 'Длит ТБ 33.5'), ev('b2', 'Длит ТБ 40.5')];
+  const picked = pickWheelSectors(all, 14, [{ prefix: 'Исход', chance: 5 }, { prefix: 'Длит', chance: 95 }]);
+  assert.equal(picked.length, 4);
+});
+
+test('pickWheelSectors: на колесе не больше size, маркеты без повторов', () => {
+  const all = Array.from({ length: 30 }, (_, i) => ev(`o${i}`, `Одиночный ${i}`));
+  const picked = pickWheelSectors(all, 14, []);
+  assert.equal(picked.length, 14);
+  assert.equal(new Set(picked.map((e) => e.id)).size, 14);
+});
+
+test('replaceDrawn: в замену не берём маркеты с шансом 0', () => {
+  const g1 = ev('g1', `${TOTAL} 1W Больше 26.5`);
+  const b = ev('b', 'Исход П1');
+  const z = ev('z', 'Длит ТБ 33.5');
+  const s = ev('s', 'Рошаны ТБ 3.5');
+  const wheel = [g1, b];
+  const res = replaceDrawn(wheel, [...wheel, z, s], 'g1', [...RULES, { prefix: 'Длит', chance: 0 }]);
+  assert.deepEqual(res.added.map((e) => e.id), ['s']);
 });

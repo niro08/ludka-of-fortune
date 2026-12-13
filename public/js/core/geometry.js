@@ -16,9 +16,25 @@ export function normalize(deg) {
   return ((deg % TAU) + TAU) % TAU;
 }
 
-export function sectorAngle(n) {
+/**
+ * Раскладка секторов по кругу. weights — ширина каждого сектора (чем больше, тем шире); без весов — поровну.
+ * Возвращает { angles, starts }: сектор k занимает дугу [starts[k], starts[k] + angles[k]) в градусах.
+ */
+export function sectorLayout(n, weights = null) {
   if (!Number.isInteger(n) || n < 2) throw new RangeError('Нужно минимум 2 сектора');
-  return TAU / n;
+  const w = weights ?? new Array(n).fill(1);
+  if (w.length !== n || !w.every((x) => Number.isFinite(x) && x > 0)) {
+    throw new RangeError('Веса секторов должны быть положительными числами');
+  }
+  const total = w.reduce((sum, x) => sum + x, 0);
+  const angles = w.map((x) => (TAU * x) / total);
+  const starts = [];
+  let acc = 0;
+  for (const a of angles) {
+    starts.push(acc);
+    acc += a;
+  }
+  return { angles, starts };
 }
 
 /** Точка на окружности: угол от верха по часовой стрелке. */
@@ -43,12 +59,17 @@ export function slicePath(cx, cy, r, startDeg, endDeg) {
   ].join(' ');
 }
 
+/** Сектор, которому принадлежит угол колеса angle (градусы от верха, по часовой). */
+export function sectorAtAngle(angle, layout) {
+  const a = normalize(angle);
+  let k = 0;
+  while (k + 1 < layout.starts.length && layout.starts[k + 1] <= a) k++;
+  return k;
+}
+
 /** Индекс сектора, который сейчас под указателем, при накопленном повороте rot. */
-export function sectorIndexAt(rot, n) {
-  const theta = sectorAngle(n);
-  const wheelAngle = normalize(-rot);
-  // Защита от 360 из-за погрешности float
-  return Math.min(n - 1, Math.floor(wheelAngle / theta));
+export function sectorIndexAt(rot, layout) {
+  return sectorAtAngle(-rot, layout);
 }
 
 /**
@@ -66,8 +87,7 @@ export function targetRotation(fromRot, wheelAngle, fullTurns) {
  * Точка остановки внутри сектора k (не на границе).
  * ratio ∈ [0,1) — доля сектора; ограничиваем 15–85%, чтобы язычок не «лежал» на линии.
  */
-export function pointInSector(n, k, ratio) {
-  const theta = sectorAngle(n);
+export function pointInSector(layout, k, ratio) {
   const clamped = 0.15 + 0.7 * ratio;
-  return k * theta + clamped * theta;
+  return layout.starts[k] + clamped * layout.angles[k];
 }
