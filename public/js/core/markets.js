@@ -1,16 +1,15 @@
 // Бизнес-логика рынков и сумм: валидация линии, отбор событий, сектора второго колеса.
 // Чистые функции без DOM — их тестирует node --test.
 
-import { shuffle } from './rng.js';
+import { randomIndex, shuffle } from './rng.js';
 import { t } from '../i18n.js';
 
 export const POOL_MIN = 2;
 export const POOL_MAX = 300;
 export const KILLS_RANGE = Object.freeze({ min: 1.85, max: 2.6 });
 export const TAKE_PER_TOTAL = 3; // выбираем до 3 вариантов тотала, минимум 2
-export const AMOUNT_SECTORS = 14; // целевое число сумм
+export const AMOUNT_SECTORS = 14; // число секторов колеса суммы по умолчанию
 export const AMOUNT_MIN_SECTORS = 2; // минимум сумм (только для узкого диапазона)
-const AMOUNT_PREFERRED_MIN = 12; // для широкого диапазона стараемся дать не меньше 12 сумм
 export const AMOUNT_MAX_LIMIT = 1_000_000_000;
 
 const isOdds = (v) => typeof v === 'number' && Number.isFinite(v) && v > 1.01 && v < 100;
@@ -195,39 +194,33 @@ export function buildEventPool(odds, { map, p1Name, p2Name }) {
 }
 
 /** Шаг округления: самый крупный «красивый» шаг, при котором остаётся достаточно уникальных значений. */
-const NICE_STEPS = [1000, 500, 250, 100, 50, 25, 10, 5, 1];
 
 /**
- * Разбивает [min..max] примерно на 14 округлённых сумм (не меньше 12, если диапазон позволяет),
- * включая min и max. Узкий диапазон даёт столько сумм, сколько в нём есть целых значений (от 2).
- * Возвращает перемешанный массив уникальных целых чисел.
+ * Суммы для колеса: count значений, каждое — случайное целое в своей равной части диапазона [min, max].
+ * Значения не повторяются от раза к разу, но равномерно покрывают весь диапазон.
+ * count ограничивается: не меньше двух и не больше целых сумм между ОТ и ДО.
  */
-export function buildAmountSectors(min, max) {
+export function buildAmountSectors(min, max, count = AMOUNT_SECTORS) {
   if (!Number.isInteger(min) || !Number.isInteger(max)) {
     throw new TypeError(t('amount.intSum'));
   }
   if (min < 1) throw new RangeError(t('amount.minSum'));
   if (max > AMOUNT_MAX_LIMIT) throw new RangeError(t('amount.maxLimit', { max: AMOUNT_MAX_LIMIT }));
   if (max <= min) throw new RangeError(t('amount.toGtFrom'));
-  const span = max - min;
-  if (span + 1 < AMOUNT_MIN_SECTORS) {
+  const width = max - min + 1; // целых сумм в диапазоне
+  if (width < AMOUNT_MIN_SECTORS) {
     throw new RangeError(t('amount.narrow', { min: AMOUNT_MIN_SECTORS }));
   }
 
-  const target = Math.min(AMOUNT_SECTORS, span + 1);
-  for (const step of NICE_STEPS) {
-    const set = new Set([min, max]);
-    for (let i = 1; i < target - 1; i++) {
-      const raw = min + (span * i) / (target - 1);
-      const rounded = Math.round(raw / step) * step;
-      if (rounded > min && rounded < max) set.add(rounded);
-    }
-    if (set.size >= Math.min(AMOUNT_PREFERRED_MIN, target)) {
-      return shuffle([...set].sort((a, b) => a - b));
-    }
+  const wanted = Number.isFinite(count) ? Math.floor(count) : AMOUNT_SECTORS;
+  const n = Math.min(Math.max(AMOUNT_MIN_SECTORS, wanted), width);
+  const values = [];
+  for (let i = 0; i < n; i++) {
+    const lo = min + Math.floor((width * i) / n);
+    const hi = min + Math.floor((width * (i + 1)) / n) - 1;
+    values.push(lo + randomIndex(hi - lo + 1));
   }
-  // Недостижимо: шаг 1 даёт все точки диапазона, оставлено как страховка
-  throw new RangeError(t('amount.noSectors'));
+  return shuffle(values);
 }
 
 /** Разбор коэффициента из поля ввода: «1.95» и «1,95» допустимы. null — если не число в диапазоне. */

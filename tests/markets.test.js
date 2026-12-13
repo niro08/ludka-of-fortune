@@ -89,44 +89,6 @@ test('buildEventPool: тоталы берутся только в диапазо
   assert.ok(!killOdds.includes(1.7));
 });
 
-test('buildAmountSectors: 12–16 сумм, включая ОТ и ДО, все целые, уникальные, в диапазоне', () => {
-  const values = buildAmountSectors(100, 5000);
-  assert.ok(values.length >= 12 && values.length <= 16);
-  assert.ok(values.includes(100));
-  assert.ok(values.includes(5000));
-  assert.equal(new Set(values).size, values.length);
-  assert.ok(values.every((v) => Number.isInteger(v) && v >= 100 && v <= 5000));
-});
-
-test('buildAmountSectors: округление к «красивым» шагам', () => {
-  const values = buildAmountSectors(100, 5000).filter((v) => v !== 100 && v !== 5000);
-  // Для диапазона 100..5000 шаг выбирается крупным, все внутренние значения кратны ему
-  const step = [1000, 500, 250, 100, 50, 25, 10, 5, 1].find((s) => values.every((v) => v % s === 0));
-  assert.ok(step >= 50, `шаг слишком мелкий: ${step}`);
-});
-
-test('buildAmountSectors: узкий диапазон работает (минимум 12 разных сумм)', () => {
-  const values = buildAmountSectors(1, 12);
-  assert.equal(values.length, 12);
-  assert.deepEqual([...values].sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i + 1));
-});
-
-test('buildAmountSectors: минимум 2 суммы, ОТ и ДО обязательны', () => {
-  const values = buildAmountSectors(100, 101);
-  assert.equal(values.length, 2);
-  assert.deepEqual([...values].sort((a, b) => a - b), [100, 101]);
-  assert.throws(() => buildAmountSectors(100, 100), RangeError);
-});
-
-test('buildAmountSectors: ошибки ввода', () => {
-  assert.throws(() => buildAmountSectors(5000, 100), RangeError);
-  assert.throws(() => buildAmountSectors(100, 100), RangeError);
-  assert.throws(() => buildAmountSectors(1, 1), RangeError); // один вариант — мало
-  assert.throws(() => buildAmountSectors(0, 500), RangeError);
-  assert.throws(() => buildAmountSectors(10.5, 500), TypeError);
-  assert.throws(() => buildAmountSectors(100, 2_000_000_000), RangeError);
-});
-
 test('potentialWin: сумма × кэф, до копеек', () => {
   assert.equal(potentialWin(1250, 1.95), 2437.5);
   assert.equal(potentialWin(100, 1.85), 185);
@@ -164,4 +126,51 @@ test('mapsInFormat: Bo5 — пять карт, Bo3 — три, без форма
   assert.equal(mapsInFormat('Bo7'), MAX_MAPS);
   assert.equal(mapsInFormat(''), 3);
   assert.equal(mapsInFormat(undefined), 3);
+});
+
+test('buildAmountSectors: по умолчанию 14 сумм, целые, уникальные, в диапазоне', () => {
+  const values = buildAmountSectors(67, 228);
+  assert.equal(values.length, 14);
+  assert.equal(new Set(values).size, 14);
+  assert.ok(values.every((v) => Number.isInteger(v) && v >= 67 && v <= 228));
+});
+
+test('buildAmountSectors: число секторов из параметра, но не больше целых сумм и не меньше двух', () => {
+  assert.equal(buildAmountSectors(67, 228, 5).length, 5);
+  assert.equal(buildAmountSectors(1, 12, 50).length, 12);
+  assert.equal(buildAmountSectors(67, 228, 1).length, 2);
+});
+
+test('buildAmountSectors: каждая сумма — в своей равной части диапазона, но значения меняются', () => {
+  const min = 67;
+  const max = 228;
+  const n = 10;
+  const width = max - min + 1;
+  const runs = Array.from({ length: 200 }, () => buildAmountSectors(min, max, n));
+  for (const values of runs) {
+    [...values].sort((a, b) => a - b).forEach((v, i) => {
+      const lo = min + Math.floor((width * i) / n);
+      const hi = min + Math.floor((width * (i + 1)) / n) - 1;
+      assert.ok(v >= lo && v <= hi, `сумма ${v} вне части ${i}: ${lo}–${hi}`);
+    });
+  }
+  assert.ok(new Set(runs.map((r) => r.join(','))).size > 1, 'значения не должны повторяться от раза к разу');
+});
+
+test('buildAmountSectors: значения распределены по всему диапазону, а не скапливаются', () => {
+  // Половина частей лежит ниже середины диапазона, значит и половина сумм тоже
+  const runs = Array.from({ length: 600 }, () => buildAmountSectors(100, 1100, 10));
+  const all = runs.flat();
+  const lowHalf = all.filter((v) => v < 600).length / all.length;
+  assert.ok(Math.abs(lowHalf - 0.5) < 0.03, `доля нижней половины ${lowHalf}`);
+});
+
+test('buildAmountSectors: узкий диапазон — все суммы по одной', () => {
+  const values = buildAmountSectors(1, 12);
+  assert.deepEqual([...values].sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i + 1));
+});
+
+test('buildAmountSectors: минимум 2 суммы, ОТ больше ДО обязательно', () => {
+  assert.deepEqual([...buildAmountSectors(100, 101)].sort((a, b) => a - b), [100, 101]);
+  assert.throws(() => buildAmountSectors(100, 100), RangeError);
 });

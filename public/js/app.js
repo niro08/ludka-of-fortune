@@ -155,6 +155,7 @@ function go(name) {
   state.stage = name;
   for (const s of STAGES) sections[s].hidden = s !== name;
   renderStepper();
+  renderHeaderMatch();
   const next = sections[name];
   if (gsap) gsap.fromTo(next, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out', clearProps: 'transform' });
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -489,6 +490,7 @@ function selectMap(n) {
   unlock();
   saveDraft();
   state.map = n;
+  renderHeaderMatch();
   $$('.btn--map').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.map) === n)));
 
   // Список карты восстанавливается из памяти или localStorage; новая карта начинается пустой
@@ -705,6 +707,7 @@ function enterEvent() {
 
 async function onSpinEvent() {
   unlock();
+  if (state.event && !wheelEvent.busy) dropEventFromWheel(state.event);
   let res;
   try {
     res = await wheelEvent.spin({ minTurns: 6, maxTurns: 9, duration: 6 });
@@ -759,7 +762,8 @@ function onFormSubmit(e) {
   const max = Number($('#amount-max').value);
   let values;
   try {
-    values = buildAmountSectors(min, max);
+    values = buildAmountSectors(min, max, clampWheelSize($('#amount-sectors').value));
+    $('#amount-sectors').value = String(values.length); // диапазон может не вместить все секторы
   } catch (err) {
     errorEl.textContent = err.message;
     errorEl.hidden = false;
@@ -903,6 +907,27 @@ function loadWheelSize() {
 function setEventSectors() {
   state.pool = state.pool.filter((ev) => sectorWeight(ev, state.groupRules) > 0);
   wheelEvent.setSectors(state.pool.map(sectorLabel), state.pool.map((ev) => sectorWeight(ev, state.groupRules)));
+}
+
+/** Строка под подзаголовком: матч и номер карты. Скрыта, пока матч не выбран или мы в списке матчей. */
+function renderHeaderMatch() {
+  const el = $('#header-match');
+  const show = Boolean(state.match) && state.stage !== 'lobby';
+  el.hidden = !show;
+  if (!show) return;
+  const mapPart = state.map ? ` · ${t('header.map', { n: state.map })}` : '';
+  el.textContent = `${state.match.team1} — ${state.match.team2}${mapPart}`;
+}
+
+/** Повторное кручение: выпавший маркет со своей группой уходит с колеса; в список и чёрный список не попадает. */
+function dropEventFromWheel(ev) {
+  state.event = null;
+  $('#event-result').hidden = true;
+  const { wheel, added, removed } = replaceDrawn(state.pool, eligibleEvents(state.allEvents), ev.id, state.groupRules);
+  if (!added.length && !removed) return;
+  state.pool = wheel;
+  setEventSectors();
+  updateWheelHint();
 }
 
 function updateWheelHint() {
@@ -1204,6 +1229,7 @@ function syncSound() {
 function relocalize() {
   applyI18n();
   renderStepper();
+  renderHeaderMatch();
   renderGroupRules();
   $('#manual-hint').textContent = t('manual.hint', { min: POOL_MIN, max: POOL_MAX });
   if (state.map) renderRows();
