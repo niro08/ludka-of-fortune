@@ -448,14 +448,30 @@ export function sanitizeRules(list) {
 }
 
 /** Ключ группы события или null. Если подходят несколько правил, берётся самое длинное. */
+/** Для правила «База Больше» / «База Меньше» — { base, side }, иначе null. Ключи уже нормализованы. */
+export function splitSide(key) {
+  const m = /^(.+?)\s+(больше|меньше)$/.exec(key);
+  return m ? { base: m[1], side: m[2] } : null;
+}
+
+const startsWithWord = (n, p) => n.startsWith(p) && (n.length === p.length || !/\p{L}/u.test(n.charAt(p.length)));
+
+/** Совпадает ли нормализованное название с правилом (ключом) группы. */
+function matchesRule(n, p) {
+  const split = splitSide(p);
+  if (!split) return startsWithWord(n, p);
+  // База с начала названия, затем любые слова (например, команда), затем нужная сторона.
+  if (!startsWithWord(n, split.base)) return false;
+  return wordsOf(n.slice(split.base.length)).includes(split.side);
+}
+
 export function groupOf(name, rules = []) {
   const n = normName(name);
   let best = null;
   for (const r of rules) {
     const p = normName(r.prefix);
     if (!p || (best !== null && best.length >= p.length)) continue;
-    const next = n.charAt(p.length);
-    if (n.startsWith(p) && (next === '' || !/\p{L}/u.test(next))) best = p;
+    if (matchesRule(n, p)) best = p;
   }
   return best;
 }
@@ -608,8 +624,11 @@ export function suggestGroupPrefix(name, teams = []) {
     if (i === 0 && (VARIANT_WORDS.has(core) || /^п\d+$/.test(core))) return null;
     kept.push(raw);
   }
-  const prefix = kept.join(' ').replace(/[\s:.\-/]+$/u, '').trim();
-  return prefix || null;
+  const base = kept.join(' ').replace(/[\s:.\-/]+$/u, '').trim();
+  if (!base) return null;
+  const side = tokens.slice(kept.length).map((raw) => normName(raw).replace(/[^\p{L}\p{N}]/gu, ''))
+    .find((core) => core === 'больше' || core === 'меньше');
+  return side ? `${base} ${side[0].toUpperCase()}${side.slice(1)}` : base;
 }
 
 /**
@@ -620,9 +639,14 @@ export function addMissingGroupRules(events, rules = [], teams = []) {
   let next = sanitizeRules(rules);
   const added = [];
   for (const e of events) {
-    if (groupOf(e.name, next) !== null) continue;
     const prefix = suggestGroupPrefix(e.name, teams);
     if (!prefix) continue;
+    const key = normName(prefix);
+    // Сторона (Больше/Меньше) получает своё правило. Обычная группа добавляется, только если маркет ничем не покрыт.
+    const covered = splitSide(key)
+      ? next.some((r) => normName(r.prefix) === key)
+      : groupOf(e.name, next) !== null;
+    if (covered) continue;
     next = sanitizeRules([...next, { prefix, chance: AUTO_GROUP_CHANCE }]);
     if (!added.includes(prefix)) added.push(prefix);
   }

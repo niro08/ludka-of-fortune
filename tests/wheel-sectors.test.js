@@ -171,10 +171,10 @@ test('removeGroupOf: без группы убирается только сам 
 });
 
 test('suggestGroupPrefix: префикс группы без варианта, линии и команды', () => {
-  assert.equal(suggestGroupPrefix('Продолжительность карты Меньше 46'), 'Продолжительность карты');
+  assert.equal(suggestGroupPrefix('Продолжительность карты Меньше 46'), 'Продолжительность карты Меньше');
   assert.equal(suggestGroupPrefix('Исход П1 (Карта 1)'), 'Исход');
   assert.equal(suggestGroupPrefix('Гонка убийств 1W 15', ['1w Team']), 'Гонка убийств');
-  assert.equal(suggestGroupPrefix('Тотал убийств команды на карте 1W Больше 26.5', ['1w Team']), 'Тотал убийств команды на карте');
+  assert.equal(suggestGroupPrefix('Тотал убийств команды на карте 1W Больше 26.5', ['1w Team']), 'Тотал убийств команды на карте Больше');
   assert.equal(suggestGroupPrefix('Тотал убийств на карте 44.5'), 'Тотал убийств на карте');
   assert.equal(suggestGroupPrefix('Больше 26.5'), null);
 });
@@ -188,10 +188,10 @@ test('addMissingGroupRules: добавляет недостающие групп
   ];
   const { rules, added } = addMissingGroupRules(list, [{ prefix: 'Исход', chance: 90 }], ['1w Team']);
   assert.equal(AUTO_GROUP_CHANCE, 67);
-  assert.deepEqual(added, ['Продолжительность карты', 'Гонка убийств']);
+  assert.deepEqual(added, ['Продолжительность карты Меньше', 'Гонка убийств']);
   assert.equal(rules.find((r) => r.prefix === 'Исход').chance, 90);
-  assert.equal(rules.find((r) => r.prefix === 'Продолжительность карты').chance, 67);
-  assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты');
+  assert.equal(rules.find((r) => r.prefix === 'Продолжительность карты Меньше').chance, 67);
+  assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты меньше');
 });
 
 test('removeGroupOf: строки списка без id — группа уходит целиком, без группы только сам маркет', () => {
@@ -233,4 +233,30 @@ test('«Пик героя»: все герои — одна группа, ста
   assert.equal(rules.find((r) => r.prefix === 'Пик героя').chance, 40);
   assert.equal(groupOf('Пик героя Earthshaker', rules), 'пик героя');
   assert.equal(suggestGroupPrefix('Пик героя Shadow Demon'), 'Пик героя');
+});
+
+test('Больше и Меньше — разные группы: каждая сторона со своим правилом', () => {
+  const rules = [
+    { prefix: 'Продолжительность карты Меньше', chance: 40 },
+    { prefix: 'Продолжительность карты Больше', chance: 70 },
+  ];
+  assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты меньше');
+  assert.equal(groupOf('Продолжительность карты Больше 40', rules), 'продолжительность карты больше');
+  // сторона с названием команды между базой и словом
+  assert.equal(groupOf('Тотал убийств команды на карте 1W Меньше 27.5', [{ prefix: 'Тотал убийств команды на карте Меньше', chance: 50 }]),
+    'тотал убийств команды на карте меньше');
+  // без правила стороны маркет не попадает в группу
+  assert.equal(groupOf('Продолжительность карты Больше 40', [{ prefix: 'Продолжительность карты Меньше', chance: 40 }]), null);
+});
+
+test('addMissingGroupRules: Больше и Меньше получают отдельные правила, общий префикс не мешает', () => {
+  const list = [
+    ev('a', 'Продолжительность карты Меньше 46'),
+    ev('b', 'Продолжительность карты Больше 40'),
+    ev('c', 'Продолжительность карты Меньше 48'),
+  ];
+  const { rules, added } = addMissingGroupRules(list, [{ prefix: 'Продолжительность карты', chance: 30 }], []);
+  assert.deepEqual(added, ['Продолжительность карты Меньше', 'Продолжительность карты Больше']);
+  assert.equal(groupOf('Продолжительность карты Меньше 46', rules), 'продолжительность карты меньше');
+  assert.equal(groupOf('Продолжительность карты Больше 40', rules), 'продолжительность карты больше');
 });
