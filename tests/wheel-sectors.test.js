@@ -222,3 +222,15 @@ test('filterBlacklistedGroups: маркеты из групп чёрного с�
   // пустой чёрный список ничего не меняет
   assert.equal(filterBlacklistedGroups(items, [], rules).kept.length, 3);
 });
+
+test('«Пик героя»: все герои — одна группа, старые правила объединяются', () => {
+  const rules = sanitizeRules([
+    { prefix: 'Пик героя Sand King', chance: 40 },
+    { prefix: 'Пик героя Magnus', chance: 10 },
+    { prefix: 'Исход', chance: 90 },
+  ]);
+  assert.deepEqual(rules.map((r) => r.prefix), ['Исход', 'Пик героя']);
+  assert.equal(rules.find((r) => r.prefix === 'Пик героя').chance, 40);
+  assert.equal(groupOf('Пик героя Earthshaker', rules), 'пик героя');
+  assert.equal(suggestGroupPrefix('Пик героя Shadow Demon'), 'Пик героя');
+});

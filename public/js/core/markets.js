@@ -423,6 +423,10 @@ const PICK_ATTEMPTS = 20;
  * Правило группы: { prefix, chance }. Группа — все маркеты, название которых начинается с prefix
  * (по целым словам). chance (0–100) — шанс, что группа попадёт в колесо.
  */
+/** Все «Пик героя <герой>» — одна группа с этим префиксом. */
+export const HERO_PICK_PREFIX = 'Пик героя';
+const isHeroPickKey = (key) => /^пик героя\s+\S/.test(key);
+
 export function sanitizeRules(list) {
   const out = new Map();
   for (const r of Array.isArray(list) ? list : []) {
@@ -431,6 +435,14 @@ export function sanitizeRules(list) {
     const key = normName(prefix);
     if (!key || !Number.isFinite(chance) || chance < 0 || chance > 100) continue;
     out.set(key, { prefix, chance });
+  }
+  // Правила «Пик героя <герой>» (старые автоматические) объединяем в одно «Пик героя».
+  const heroKeys = [...out.keys()].filter(isHeroPickKey);
+  if (heroKeys.length) {
+    const plainKey = normName(HERO_PICK_PREFIX);
+    const chance = out.get(plainKey)?.chance ?? out.get(heroKeys[0]).chance;
+    for (const k of heroKeys) out.delete(k);
+    out.set(plainKey, { prefix: HERO_PICK_PREFIX, chance });
   }
   return [...out.values()];
 }
@@ -536,14 +548,19 @@ const wordsOf = (s) => normName(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
  * первое слово названия команды (например «1W» у «1w Team»; если у соперника то же слово, не используем)
  * и код П1 / П2 для победы команды.
  */
+/** Слова, которые есть почти у всех команд («Team Spirit» → «Spirit»). В сравнении не участвуют. */
+const GENERIC_TEAM_WORDS = new Set(['team', 'esports', 'gaming', 'club']);
+const distinctiveWords = (team) => wordsOf(team).filter((w) => w.length >= 2 && !GENERIC_TEAM_WORDS.has(w));
+
 export function marketBelongsToTeam(name, { team, other, side }) {
   const full = normName(team);
   if (!full) return false;
   if (normName(name).includes(full)) return true;
   const words = wordsOf(name);
-  const first = wordsOf(team)[0];
-  const otherFirst = wordsOf(other ?? '')[0];
-  if (first && first.length >= 2 && first !== otherFirst && words.includes(first)) return true;
+  // Отличительное слово команды: «Yandex» у «Team Yandex», «Liquid» у «Team Liquid».
+  // Слово, которое есть и у соперника, не считаем признаком команды.
+  const theirs = new Set(distinctiveWords(other ?? ''));
+  if (distinctiveWords(team).some((w) => !theirs.has(w) && words.includes(w))) return true;
   return words.includes(`п${side}`);
 }
 
@@ -580,6 +597,7 @@ const VARIANT_WORDS = new Set(['больше', 'меньше', 'четный', '
  * Возвращает null, если префикса нет.
  */
 export function suggestGroupPrefix(name, teams = []) {
+  if (isHeroPickKey(normName(name))) return HERO_PICK_PREFIX;
   const teamWords = new Set(teams.flatMap((t) => wordsOf(t)).filter((w) => w.length >= 2));
   const tokens = String(name ?? '').trim().split(/\s+/).filter(Boolean);
   const kept = [];

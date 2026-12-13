@@ -990,3 +990,10 @@ body {
 .badge--done { color: var(--gold-1); border: 1px solid rgba(212, 161, 58, 0.5); }
 .match-card--done { opacity: 0.62; }
 .match-stats { margin: 6px 0 0; font-size: 0.9rem; }
+
+/* Правила групп на узком экране: название на всю ширину, вероятность и кнопка под ним */
+@media (max-width: 560px) {
+  .rules__item { flex-wrap: wrap; }
+  .rules__prefix { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
+  #rule-prefix { min-width: 0; width: 100%; }
+}

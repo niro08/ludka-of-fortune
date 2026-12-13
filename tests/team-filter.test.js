@@ -35,3 +35,10 @@ test('filterEventsByTeam оставляет только маркеты кома
   assert.deepEqual(filterEventsByTeam(events, K1).map((e) => e.name), ['Исход П1 (Карта 1)', 'Гонка убийств 1W 15']);
   assert.equal(events.length, 4, 'исходный массив не меняется');
 });
+
+test('отличительное слово команды: «Team Yandex» находит «Yandex», общее «Team» не считается', () => {
+  const opts = { team: 'Team Yandex', other: 'Team Liquid', side: 1 };
+  assert.equal(marketBelongsToTeam('Продолжительность карты Yandex Меньше 40', opts), true);
+  assert.equal(marketBelongsToTeam('Тотал убийств Liquid Больше 41', opts), false);
+  assert.equal(marketBelongsToTeam('Тотал убийств команды Team Больше 41', opts), false);
+});

@@ -980,9 +980,9 @@ function rerollAmount() {
 function rerollEvent() {
   // Перекрутка событий: секторы тоже перемешиваются заново.
   state.pool = shuffle(state.pool);
-  wheelEvent.setSectors(state.pool.map(sectorLabel));
   state.event = null;
   go('event');
+  wheelEvent.setSectors(state.pool.map(sectorLabel));
   $('#event-result').hidden = true;
   $('#btn-to-amount').hidden = true;
   wheelEvent.setSpinEnabled(true);

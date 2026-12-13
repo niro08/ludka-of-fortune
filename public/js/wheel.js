@@ -270,6 +270,10 @@ export class Wheel {
     // Точная обрезка по реальной длине (после вставки в DOM).
     // Хвост « • коэффициент» сохраняем всегда: режем название рынка, а не цену.
     textNodes.forEach((t) => this.fitText(t));
+    // Если колесо сейчас скрыто, текст не измеряется. Повторяем обрезку, когда экран уже показан.
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => textNodes.forEach((t) => this.fitText(t)));
+    }
   }
 
   /** Подгоняет текст под TEXT_LEN: многоточие ставится в название, хвост « • 1.95» остаётся. */
