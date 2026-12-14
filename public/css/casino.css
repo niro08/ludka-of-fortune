@@ -997,3 +997,15 @@ body {
   .rules__prefix { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; }
   #rule-prefix { min-width: 0; width: 100%; }
 }
+
+/* Группы матчей по турнирам: заголовок на всю ширину сетки, карточки остаются в общей сетке */
+.match-group { display: contents; }
+.match-group__title {
+  grid-column: 1 / -1;
+  margin: 10px 0 0;
+  font-family: var(--display);
+  font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+  color: var(--gold-2);
+  border-bottom: 1px solid rgba(212, 161, 58, 0.35);
+  padding-bottom: 4px;
+}

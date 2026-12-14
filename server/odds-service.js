@@ -1,4 +1,4 @@
-// Источник данных: матчи DreamLeague Season 30 и линии по картам.
+// Источник данных: матчи Dota 2 из всех турниров PandaScore и линии по картам.
 //
 // Порядок работы:
 //  1. Если задан ODDS_UPSTREAM_*_URL — пробуем запросить внешний JSON с браузерными заголовками.
@@ -29,6 +29,8 @@ const DEMO_MATCHES = [
   { id: 'dl30-04', team1: 'Team Spirit', team2: 'Tundra', stage: 'Верхняя сетка', format: 'Bo3', status: 'upcoming', minutesFromNow: 240 },
   { id: 'dl30-05', team1: 'Team Falcons', team2: 'Liquid', stage: 'Нижняя сетка', format: 'Bo3', status: 'upcoming', minutesFromNow: 300 },
   { id: 'dl30-06', team1: 'BB Team', team2: 'Gaimin Gladiators', stage: 'Нижняя сетка', format: 'Bo3', status: 'upcoming', minutesFromNow: 360 },
+  { id: 'bs6-00', tournament: 'BLAST Slam VI', team1: 'Falcons', team2: 'Tundra', stage: 'Групповой этап', format: 'Bo3', status: 'upcoming', minutesFromNow: 90 },
+  { id: 'bs6-01', tournament: 'BLAST Slam VI', team1: 'Team Spirit', team2: 'BB Team', stage: 'Групповой этап', format: 'Bo3', status: 'upcoming', minutesFromNow: 180 },
 ];
 
 const round2 = (x) => Math.round(x * 100) / 100;
@@ -105,7 +107,7 @@ function demoMatchList() {
   const now = Date.now();
   return DEMO_MATCHES.map((m) => ({
     id: m.id,
-    tournament: TOURNAMENT,
+    tournament: m.tournament ?? TOURNAMENT,
     team1: m.team1,
     team2: m.team2,
     stage: m.stage,
@@ -161,23 +163,32 @@ function scoreOf(m) {
 }
 
 /**
- * Преобразует ответ PandaScore (/dota2/matches/running|upcoming) в наш формат.
- * Оставляем матчи DreamLeague; если есть Season 30 — только их. Матчи без двух команд (TBD) отбрасываем.
+ * Название турнира для группировки: лига и серия без повтора («DreamLeague» + «Season 30» → «DreamLeague Season 30»).
+ * Нет данных — пустая строка: клиент покажет группу «Другие матчи».
+ */
+export function tournamentName(m) {
+  const league = String(m?.league?.name ?? '').trim();
+  const serie = String(m?.serie?.full_name || m?.serie?.name || '').trim();
+  if (!league) return serie;
+  if (!serie) return league;
+  const l = league.toLowerCase();
+  const sr = serie.toLowerCase();
+  if (sr.includes(l)) return serie;
+  if (l.includes(sr)) return league;
+  return `${league} ${serie}`;
+}
+
+/**
+ * Преобразует ответ PandaScore (running/upcoming/past) в наш формат: матчи Dota 2 из всех турниров.
+ * Матчи без двух команд (TBD) отбрасываем. Турнир — tournamentName.
  */
 export function mapPandaScoreMatches(raw) {
   const list = Array.isArray(raw) ? raw : [];
-  const isDreamLeague = (m) =>
-    /dreamleague/i.test([m?.league?.name, m?.tournament?.name, m?.serie?.full_name, m?.name].filter(Boolean).join(' '));
-  // Сначала отсекаем TBD-матчи: приоритет Season 30 должен считаться только по реальным парам
-  const withTeams = list.filter((m) => m?.opponents?.[0]?.opponent?.name && m?.opponents?.[1]?.opponent?.name);
-  const dl = withTeams.filter(isDreamLeague);
-  const s30 = dl.filter((m) => /30/.test([m?.serie?.full_name, m?.serie?.name, m?.tournament?.name].filter(Boolean).join(' ')));
-  const chosen = s30.length ? s30 : dl;
-
-  return chosen
+  return list
+    .filter((m) => m?.opponents?.[0]?.opponent?.name && m?.opponents?.[1]?.opponent?.name)
     .map((m) => ({
       id: `ps-${m.id}`,
-      tournament: m.league?.name || 'DreamLeague',
+      tournament: tournamentName(m),
       team1: m.opponents?.[0]?.opponent?.name ?? '',
       team2: m.opponents?.[1]?.opponent?.name ?? '',
       stage: m.tournament?.name || m.serie?.full_name || '',
@@ -283,7 +294,7 @@ export async function getMatches({ forceMock = false, refresh = false, file = da
         matchCache = { at: Date.now(), value };
         return value;
       }
-      const value = { source: 'mock', reason: 'в расписании PandaScore нет матчей DreamLeague с двумя командами', matches: demoMatchList() };
+      const value = { source: 'mock', reason: 'в расписании PandaScore нет матчей Dota 2 с двумя командами', matches: demoMatchList() };
       matchCache = { at: Date.now(), value };
       return value;
     } catch (err) {

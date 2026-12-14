@@ -2,7 +2,7 @@
 // Запуск: node server.js  →  http://127.0.0.1:3000
 // Переменные окружения (все необязательны):
 //   PORT, HOST
-//   PANDASCORE_TOKEN          — токен PandaScore (бесплатный тариф): матчи DreamLeague Season 30
+//   PANDASCORE_TOKEN          — токен PandaScore (бесплатный тариф): матчи Dota 2 из всех турниров
 //   ODDS_UPSTREAM_MATCHES_URL — внешний JSON со списком матчей (используется, если токена нет)
 //   ODDS_UPSTREAM_ODDS_URL    — шаблон с {match} и {map}, например https://example.com/odds/{match}/{map}.json
 
@@ -141,7 +141,7 @@ async function handleApi(req, res, url) {
       forceMock: url.searchParams.get('mode') === 'mock',
       refresh: url.searchParams.get('refresh') === '1',
     });
-    return sendJson(res, 200, { tournament: 'DreamLeague Season 30', ...data });
+    return sendJson(res, 200, data);
   }
 
   if (url.pathname === '/api/odds') {

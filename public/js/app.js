@@ -205,6 +205,35 @@ function sortedMatches() {
     || (rank(a) === 2 ? time(b) - time(a) : time(a) - time(b)));
 }
 
+/** Карточка матча в списке. */
+function matchCard(m) {
+  const done = m.status === 'finished';
+  const when = m.startsAt
+    ? new Date(m.startsAt).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '';
+  const badge = m.status === 'live'
+    ? h('span', { class: 'badge badge--live', text: 'LIVE' })
+    : done
+      ? h('span', { class: 'badge badge--done', text: t('match.finished') })
+      : h('span', { class: 'badge badge--soon', text: t('match.soon') });
+
+  const card = h('button', { class: `match-card${done ? ' match-card--done' : ''}`, type: 'button', 'data-id': m.id }, [
+    h('div', { class: 'match-card__meta' }, [h('span', { text: `${m.stage ?? ''} · ${m.format ?? ''}` }), badge]),
+    h('div', { class: 'match-card__teams' }, [
+      h('div', { text: m.team1 }),
+      h('span', { class: 'match-card__vs', text: 'VS' }),
+      h('div', { text: m.team2 }),
+    ]),
+    h('div', { class: 'match-card__when', text: m.score ? `${when} · ${m.score}` : when }),
+  ]);
+  card.addEventListener('click', () => selectMatch(m));
+  return card;
+}
+
+/**
+ * Матчи группами по турнирам. Порядок групп — по первому матчу в общей сортировке (сначала LIVE),
+ * внутри группы — та же сортировка. Матчи без турнира попадают в группу «Другие матчи».
+ */
 function renderMatches() {
   const list = $('#match-list');
   list.innerHTML = '';
@@ -212,30 +241,19 @@ function renderMatches() {
     list.append(h('p', { class: 'muted', text: t('lobby.empty') }));
     return;
   }
+  const groups = new Map();
   for (const m of sortedMatches()) {
-    const done = m.status === 'finished';
-    const when = m.startsAt
-      ? new Date(m.startsAt).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-      : '';
-    const badge = m.status === 'live'
-      ? h('span', { class: 'badge badge--live', text: 'LIVE' })
-      : done
-        ? h('span', { class: 'badge badge--done', text: t('match.finished') })
-        : h('span', { class: 'badge badge--soon', text: t('match.soon') });
-
-    const card = h('button', { class: `match-card${done ? ' match-card--done' : ''}`, type: 'button', 'data-id': m.id }, [
-      h('div', { class: 'match-card__meta' }, [h('span', { text: `${m.stage ?? ''} · ${m.format ?? ''}` }), badge]),
-      h('div', { class: 'match-card__teams' }, [
-        h('div', { text: m.team1 }),
-        h('span', { class: 'match-card__vs', text: 'VS' }),
-        h('div', { text: m.team2 }),
-      ]),
-      h('div', { class: 'match-card__when', text: m.score ? `${when} · ${m.score}` : when }),
-    ]);
-    card.addEventListener('click', () => selectMatch(m));
-    list.append(card);
+    const name = m.tournament || t('lobby.other');
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(m);
   }
-  if (gsap) gsap.from(list.children, { opacity: 0, y: 16, duration: 0.4, stagger: 0.05, ease: 'power2.out' });
+  for (const [name, matches] of groups) {
+    list.append(h('section', { class: 'match-group' }, [
+      h('h3', { class: 'match-group__title', text: name }),
+      ...matches.map(matchCard),
+    ]));
+  }
+  if (gsap) gsap.from(list.querySelectorAll('.match-card'), { opacity: 0, y: 16, duration: 0.4, stagger: 0.05, ease: 'power2.out' });
 }
 
 /** Кнопки карт по формату матча: Bo5 — пять карт, Bo3 — три. */

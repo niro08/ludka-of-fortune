@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mapPandaScoreMatches, todayTomorrowWindow, buildUpcomingUrl, buildPastUrl } from '../server/odds-service.js';
+import { mapPandaScoreMatches, tournamentName, todayTomorrowWindow, buildUpcomingUrl, buildPastUrl } from '../server/odds-service.js';
 
 // Фикстура по схеме PandaScore (/dota2/matches). Живой ответ с токеном не проверялся.
 const RAW = [
@@ -50,27 +50,6 @@ const RAW = [
     opponents: [{ opponent: { name: 'Liquid' } }, { opponent: { name: 'BB Team' } }],
   },
 ];
-
-test('mapPandaScoreMatches: оставляет DreamLeague Season 30 с двумя командами', () => {
-  const out = mapPandaScoreMatches(RAW);
-  assert.equal(out.length, 1);
-  const m = out[0];
-  assert.equal(m.id, 'ps-101');
-  assert.equal(m.team1, 'Team Spirit');
-  assert.equal(m.team2, 'Team Falcons');
-  assert.equal(m.format, 'Bo3');
-  assert.equal(m.status, 'live');
-  assert.equal(m.stage, 'Group Stage');
-  assert.equal(m.startsAt, '2026-12-12T10:00:00Z');
-});
-
-test('mapPandaScoreMatches: без Season 30 берём остальные DreamLeague с командами', () => {
-  // 103 — Season 30, но без команд (TBD): он не должен считаться за «есть Season 30»
-  const noS30 = RAW.filter((m) => m.id !== 101);
-  const out = mapPandaScoreMatches(noS30);
-  assert.deepEqual(out.map((m) => m.id), ['ps-104']);
-  assert.equal(out[0].status, 'upcoming');
-});
 
 test('mapPandaScoreMatches: мусор и пустой ответ не падают', () => {
   assert.deepEqual(mapPandaScoreMatches(null), []);
@@ -124,4 +103,31 @@ test('mapPandaScoreMatches: завершённый матч — статус fin
   assert.equal(m.status, 'finished');
   assert.equal(m.score, '2:1');
   assert.equal(m.team1, 'Team A');
+});
+
+test('mapPandaScoreMatches: матчи всех турниров с двумя командами, TBD отбрасываются', () => {
+  const out = mapPandaScoreMatches(RAW);
+  assert.deepEqual(out.map((m) => m.id), ['ps-101', 'ps-102', 'ps-104']);
+  const m = out[0];
+  assert.equal(m.team1, 'Team Spirit');
+  assert.equal(m.team2, 'Team Falcons');
+  assert.equal(m.format, 'Bo3');
+  assert.equal(m.status, 'live');
+  assert.equal(m.stage, 'Group Stage');
+  assert.equal(m.startsAt, '2026-12-12T10:00:00Z');
+});
+
+test('mapPandaScoreMatches: турнир — лига и серия', () => {
+  const out = mapPandaScoreMatches(RAW);
+  assert.deepEqual(out.map((m) => m.tournament), ['DreamLeague Season 30', 'ESL One Season 1', 'DreamLeague Season 29']);
+  assert.equal(out[2].status, 'upcoming');
+});
+
+test('tournamentName: без повтора названия и без пустых частей', () => {
+  assert.equal(tournamentName({ league: { name: 'BLAST' }, serie: { full_name: 'Slam VI' } }), 'BLAST Slam VI');
+  assert.equal(tournamentName({ league: { name: 'ESL One' }, serie: { full_name: 'ESL One Birmingham' } }), 'ESL One Birmingham');
+  assert.equal(tournamentName({ league: { name: 'DreamLeague' }, serie: { full_name: 'DreamLeague Season 30' } }), 'DreamLeague Season 30');
+  assert.equal(tournamentName({ league: { name: 'Riyadh Masters' } }), 'Riyadh Masters');
+  assert.equal(tournamentName({ serie: { full_name: 'Season 5' } }), 'Season 5');
+  assert.equal(tournamentName({}), '');
 });
