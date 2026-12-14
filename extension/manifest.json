@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ludka of Fortune: история ставок",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Показывает историю ставок локального сервера «Колеса Фортуны» поверх других вкладок.",
   "permissions": ["storage", "scripting"],
   "host_permissions": [

@@ -1,7 +1,7 @@
 // Виджет «История ставок» на каждой странице. Стили в shadow DOM, чтобы не конфликтовать со страницей.
 // Данные и смена статусов идут через фоновый скрипт. Размер панели сохраняется в chrome.storage.local.
 (() => {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const BASE_W = 380; // базовая ширина панели в px; масштаб считается от неё
   const MIN_W = 260;
   const MIN_H = 200;
@@ -53,10 +53,15 @@
       color: #f3d27a; min-width: 0; overflow: hidden; overflow-wrap: anywhere;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px;
     }
-    .num { color: #3ddc84; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; }
+    .num { color: #3ddc84; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; justify-self: end; }
     .foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .when { color: #7fd3ff; font-size: 11px; font-variant-numeric: tabular-nums; }
-    .st { color: #e0b84f; font-size: 11px; margin-right: auto; }
+    .when { color: #7fd3ff; font-size: 11px; font-variant-numeric: tabular-nums; justify-self: end; }
+    .sub {
+      color: #c9b58a; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: 11px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .mini.del { border: 1px solid #6b5a3c; color: #c9b58a; margin-left: auto; }
+    .mini.del:hover { border-color: #ff4d6d; color: #ff8fa1; }
     .mini {
       font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 999px; cursor: pointer; background: transparent;
     }
@@ -109,7 +114,6 @@
   const fmtWhen = (iso) => new Date(iso).toLocaleString('ru-RU', {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   });
-  const STATUS = { won: 'зашла', lost: 'не зашла', pending: 'ожидает' };
 
   let current = [];
   let size = null; // { w, h } в px или null (размер по умолчанию)
@@ -221,14 +225,36 @@
     }
   };
 
+  // Удаление ставки: через фон (он же ходит на сервер). После подтверждения ставка пропадает из списка.
+  const removeBet = async (b, btns) => {
+    if (!confirm(`Удалить ставку «${b.team1} — ${b.team2}», карта ${b.map}?`)) return;
+    btns.forEach((x) => { x.disabled = true; });
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ type: 'deleteBet', id: b.id });
+    } catch (e) {
+      res = { ok: false, error: 'Нет связи с расширением' };
+    }
+    if (res?.ok) {
+      current = current.filter((x) => x.id !== b.id);
+      render(current);
+    } else {
+      showNote(res?.error || 'Не удалось удалить ставку');
+      btns.forEach((x) => { x.disabled = false; });
+    }
+  };
+
   const row = (b) => {
     const status = b.status ?? 'pending';
     const r = el('div', `row ${status}`);
     r.title = `${b.team1} — ${b.team2} · карта ${b.map}`;
     const won = el('button', 'mini win', 'Зашла');
     const lost = el('button', 'mini lose', 'Не зашла');
+    const del = el('button', 'mini del', 'Удалить');
     won.type = 'button';
     lost.type = 'button';
+    del.type = 'button';
+    del.title = 'Удалить ставку';
     won.setAttribute('aria-pressed', String(status === 'won'));
     lost.setAttribute('aria-pressed', String(status === 'lost'));
     if (status === 'won') won.classList.add('is-on');
@@ -236,18 +262,16 @@
     const btns = [won, lost];
     won.addEventListener('click', () => changeStatus(b, 'won', btns));
     lost.addEventListener('click', () => changeStatus(b, 'lost', btns));
+    del.addEventListener('click', () => removeBet(b, [won, lost, del]));
+    // Сетка 2 колонки: матч | сумма вероятного выигрыша, под ними событие | дата и время, ниже кнопки.
     r.append(
-      el('div', 'what', `Карта ${b.map} · ${b.event}`),
+      el('div', 'what', `${b.team1} — ${b.team2}`),
       el('div', 'num', `${Number(b.odds).toFixed(2)} × ${fmtMoney.format(b.amount)} = ${fmtMoney.format(b.win)}`),
+      el('div', 'sub', `Карта ${b.map} · ${b.event}`),
+      el('div', 'when', fmtWhen(b.placedAt)),
       el('div', 'foot', ''),
     );
-    const foot = r.lastChild;
-    foot.append(
-      el('span', 'when', fmtWhen(b.placedAt)),
-      el('span', 'st', STATUS[status] ?? status),
-      won,
-      lost,
-    );
+    r.lastChild.append(won, lost, del);
     return r;
   };
 

@@ -37,6 +37,12 @@ async function setStatus(id, status) {
   return { ok: true, bet: r.data.bet };
 }
 
+async function deleteBet(id) {
+  const r = await request(`/api/bets/${encodeURIComponent(String(id))}`, { method: 'DELETE' });
+  if (!r.ok) return r;
+  return { ok: true };
+}
+
 /** Вставляет виджет во вкладку. Повторная вставка безопасна: виджет сам проверяет, есть ли он уже. */
 async function injectInto(tabId) {
   try {
@@ -63,6 +69,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'bets') {
     loadBets().then(sendResponse);
     return true; // ответ придёт асинхронно
+  }
+  if (msg?.type === 'deleteBet') {
+    deleteBet(msg.id).then((r) => {
+      if (r.ok) broadcastBetsChanged();
+      sendResponse(r);
+    });
+    return true;
   }
   if (msg?.type === 'setStatus') {
     setStatus(msg.id, msg.status).then((r) => {
